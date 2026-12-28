@@ -68,23 +68,18 @@ class OutputSource {
             deflateCounter = new CountingOutputStream<>(deflaterInputStream, false);
         }
         try {
-            if(deflateCounter != null){
+            if (deflateCounter != null) {
                 rawCounter.disableCrc(true);
-                inputSource.write(deflateCounter);
-            }else {
+                try (CountingOutputStream<DeflaterOutputStream> compressed = deflateCounter) {
+                    inputSource.write(compressed);
+                }
+            } else {
                 inputSource.write(rawCounter);
+                rawStream.flush();
             }
         } finally {
-            if(deflateCounter != null){
-                deflateCounter.close();
-            }
-            // Flush before the writer queries the channel position for the next entry.
-            rawStream.flush();
-            // DeflaterOutputStream does not end a caller-supplied Deflater, so its
-            // native buffers would otherwise leak for every recompressed entry.
-            if(deflater != null){
-                deflater.end();
-            }
+            // A caller-supplied Deflater must also be released when close fails.
+            if (deflater != null) deflater.end();
         }
 
         lfh.setCompressedSize(rawCounter.getSize());

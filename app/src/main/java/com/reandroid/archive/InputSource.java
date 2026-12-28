@@ -147,9 +147,9 @@ public abstract class InputSource {
         if(!dir.exists()){
             dir.mkdirs();
         }
-        FileOutputStream outputStream = new FileOutputStream(file);
-        write(outputStream);
-        outputStream.close();
+        try (FileOutputStream outputStream = new FileOutputStream(file)) {
+            write(outputStream);
+        }
     }
     public long write(OutputStream outputStream) throws IOException {
         return write(outputStream, openStream());
@@ -157,12 +157,16 @@ public abstract class InputSource {
     private long write(OutputStream outputStream, InputStream inputStream) throws IOException {
         long result=0;
         byte[] buffer = WRITE_BUFFER.get();
-        int len;
-        while ((len=inputStream.read(buffer))>0){
-            outputStream.write(buffer, 0, len);
-            result+=len;
+        try {
+            int len;
+            while ((len = inputStream.read(buffer)) != -1) {
+                if (len == 0) throw new IOException("APK input made no progress");
+                outputStream.write(buffer, 0, len);
+                result += len;
+            }
+        } finally {
+            close(inputStream);
         }
-        close(inputStream);
         return result;
     }
     public String getName(){

@@ -31,7 +31,7 @@ public class ApkFileWriter extends ApkWriter<ZipFileOutput, FileOutputSource> {
     }
     @Override
     void closeBuffer() throws IOException{
-        buffer.close();
+        if (buffer != null) buffer.close();
     }
     @Override
     void writeApk(FileOutputSource outputSource, ZipAligner zipAligner) throws IOException{
@@ -40,9 +40,15 @@ public class ApkFileWriter extends ApkWriter<ZipFileOutput, FileOutputSource> {
     @Override
     void prepareOutputs(FileOutputSource[] outList) throws IOException {
         logMessage("Buffering compress changed files ...");
-        BufferFileInput buffer = writeBuffer(outList);
-        buffer.unlock();
-        this.buffer = buffer;
+        File dir = getZipOutput().getFile().getAbsoluteFile().getParentFile();
+        File temp = File.createTempFile("apk-writer-", ".tmp", dir);
+        buffer = new BufferFileInput(temp);
+        try (BufferFileOutput output = new BufferFileOutput(temp)) {
+            writeBuffer(outList, buffer, output);
+        } finally {
+            // closeBuffer owns deletion even if compression or flush failed.
+            buffer.unlock();
+        }
     }
     @Override
     FileOutputSource[] createOutArray(int length){
@@ -62,10 +68,8 @@ public class ApkFileWriter extends ApkWriter<ZipFileOutput, FileOutputSource> {
         return new FileOutputSource(inputSource);
     }
 
-    private BufferFileInput writeBuffer(FileOutputSource[] outputList) throws IOException {
-        File bufferFile = getBufferFile();
-        BufferFileOutput output = new BufferFileOutput(bufferFile);
-        BufferFileInput input = new BufferFileInput(bufferFile);
+    private void writeBuffer(FileOutputSource[] outputList, BufferFileInput input,
+                             BufferFileOutput output) throws IOException {
         FileOutputSource tableSource = null;
         int length = outputList.length;
         for(int i = 0; i < length; i++){
@@ -83,21 +87,5 @@ public class ApkFileWriter extends ApkWriter<ZipFileOutput, FileOutputSource> {
         if(tableSource != null){
             tableSource.makeBuffer(input, output);
         }
-        output.close();
-        return input;
-    }
-    private File getBufferFile(){
-        File file = getZipOutput().getFile();
-        File dir = file.getParentFile();
-        String name = file.getAbsolutePath();
-        name = "tmp" + name.hashCode();
-        File bufFile;
-        if(dir != null){
-            bufFile = new File(dir, name);
-        }else {
-            bufFile = new File(name);
-        }
-        bufFile.deleteOnExit();
-        return bufFile;
     }
 }

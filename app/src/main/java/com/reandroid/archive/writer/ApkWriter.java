@@ -48,17 +48,15 @@ public abstract class ApkWriter<T extends ZipOutput, OUT extends OutputSource> i
 
     public void write()throws IOException {
         synchronized (mLock){
-            OUT[] outList = buildOutputEntries();
-
-            prepareOutputs(outList);
-            writeApkList(outList);
-
-            closeBuffer();
-
-            writeSignatureBlock();
-            writeCEHList(outList);
-
-            this.close();
+            try (ApkWriter<T, OUT> writer = this) {
+                OUT[] outList = buildOutputEntries();
+                try (Closeable temporary = this::closeBuffer) {
+                    prepareOutputs(outList);
+                    writeApkList(outList);
+                }
+                writeSignatureBlock();
+                writeCEHList(outList);
+            }
         }
     }
     private void writeApkList(OUT[] outputList) throws IOException{
