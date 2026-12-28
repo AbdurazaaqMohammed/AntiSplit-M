@@ -105,3 +105,35 @@ physical ARM device and end-to-end validation before production integration.
 Do not choose JNI for larger entries from these noisy emulator results.
 No production integration, physical-device test, durability test, or Gradle
 test was done. No commits were made.
+
+## Comparison in the actual APK writer
+
+Build `:app:assembleDebug`, then run `run.ps1` above. Use its printed device
+folder in place of `<GUID>`:
+
+```powershell
+& '.\scripts\benchmarks\aswriter\run-production-jni.ps1' -InputDevice '/data/local/tmp/aswriter/<GUID>/small-input.apk'
+```
+
+This second experiment times `ApkFileWriter.write()` (including ZIP headers,
+alignment, and central directory) but not parsing, resource merging or signing.
+It compares the app's direct buffer to a benchmark-only overlay. The overlay
+reserves space for file slices, then fills those ranges with batched JNI `pread64`
+before flushing. No native library is packaged in the app.
+
+On the same emulator, the original writer took 551 ms and the direct-buffer
+writer took 122 ms (separate runs, medians of seven after three warmups).
+Their output was byte-identical. Four alternating pairs comparing the direct
+buffer to JNI produced these medians for 12,000 small entries:
+
+| Pair | Java ms | JNI ms |
+| --- | ---: | ---: |
+| 1 | 136 | 136 |
+| 2 | 141 | 147 |
+| 3 | 176 | 156 |
+| 4 | 724 | 129 |
+
+Pair 4 included severe Java stalls. Each JNI write used 55 native calls for
+12,051 slices. The script checks entry sizes, CRCs and paired output bytes.
+The native advantage in the isolated prototype was not consistent here.
+Keep the direct buffer until device measurements justify another backend.
