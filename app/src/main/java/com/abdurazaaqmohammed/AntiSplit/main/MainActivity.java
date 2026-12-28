@@ -79,6 +79,8 @@ public class MainActivity extends AppCompatActivity {
     private View copyButton;
     private View installButton;
     private View saveButton;
+    private boolean mergeHadErrors;
+    private boolean producedApk;
 
     private final ArrayDeque<MergeController.MergedApk> saveQueue = new ArrayDeque<>();
     private final ArrayDeque<MergeController.MergedApk> failedSaves = new ArrayDeque<>();
@@ -260,11 +262,13 @@ public class MainActivity extends AppCompatActivity {
     private final MergeController.Listener mergeListener = new MergeController.Listener() {
         @Override
         public void onMergeStarted() {
+            mergeHadErrors = false;
+            producedApk = false;
             decodeButton.setEnabled(false);
             fromAppsButton.setEnabled(false);
             installButton.setVisibility(View.GONE);
             saveButton.setVisibility(failedSaves.isEmpty() ? View.GONE : View.VISIBLE);
-            setProgressVisible(true);
+            showStatus(R.string.expressive_working, true, false);
             cancelButton.setVisibility(View.VISIBLE);
             copyButton.setVisibility(View.VISIBLE);
             floatingButtons.setAlpha(1f);
@@ -281,6 +285,7 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 installButton.setVisibility(View.GONE);
             }
+            producedApk = true;
             lastMergedApk = mergedApk;
             saveButton.setVisibility(!failedSaves.isEmpty() || settings.saveMode == AppSettings.SAVE_ASK
                     ? View.VISIBLE : View.GONE);
@@ -290,12 +295,15 @@ public class MainActivity extends AppCompatActivity {
 
         @Override
         public void onMergeFailed(Throwable error) {
+            mergeHadErrors = true;
             errors.show(error);
         }
 
         @Override
         public void onBatchFinished() {
-            setProgressVisible(false);
+            showStatus(mergeHadErrors ? R.string.expressive_finished_errors
+                    : producedApk ? R.string.expressive_finished : R.string.expressive_ready,
+                    false, mergeHadErrors);
             decodeButton.setEnabled(true);
             fromAppsButton.setEnabled(true);
             cancelButton.setVisibility(View.GONE);
@@ -641,13 +649,27 @@ public class MainActivity extends AppCompatActivity {
     void clearLog() {
         errors.clear();
         logger.clear();
+        showStatus(R.string.expressive_ready, false, false);
     }
 
+    // Picker loading is not a merge. Dismissing it must not announce success.
     void setProgressVisible(boolean visible) {
-        progressIndicator.setVisibility(visible ? View.VISIBLE : View.GONE);
+        showStatus(visible ? R.string.expressive_loading : R.string.expressive_ready, visible, false);
+    }
+
+    private void showStatus(int label, boolean busy, boolean error) {
+        progressIndicator.setVisibility(busy ? View.VISIBLE : View.GONE);
+        findViewById(R.id.mergeEmptyState).setVisibility(label == R.string.expressive_ready
+                ? View.VISIBLE : View.GONE);
+        android.widget.TextView status = findViewById(R.id.mergeStatus);
+        status.setText(label);
+        status.setTextColor(MaterialColors.getColor(status, error
+                ? com.google.android.material.R.attr.colorError
+                : com.google.android.material.R.attr.colorOnSurface));
     }
 
     void reportError(Throwable error) {
+        showStatus(R.string.expressive_finished_errors, false, true);
         errors.show(error);
     }
 

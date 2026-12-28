@@ -51,7 +51,7 @@
                         android:id="@+id/mergeBadge"
                         android:layout_width="64dp"
                         android:layout_height="64dp"
-                        android:layout_marginBottom="24dp"
+                        android:layout_marginBottom="16dp"
                         android:background="@drawable/expressive_badge"
                         android:padding="16dp"
                         android:importantForAccessibility="no"
@@ -64,7 +64,7 @@
                         android:layout_marginBottom="12dp"
                         android:fontFamily="sans-serif-medium"
                         android:text="@string/expressive_merge_title"
-                        android:textSize="34sp"
+                        android:textSize="40sp"
                         android:textColor="?attr/colorOnPrimaryContainer" />
 
                     <com.google.android.material.textview.MaterialTextView
@@ -80,29 +80,22 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="28dp"
-                        android:minHeight="64dp"
+                        android:minHeight="96dp"
+                        app:icon="@drawable/ic_folder_open"
                         android:text="@string/merge_action" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/fromAppsButton"
-                        style="@style/Widget.AntiSplit.PrimaryAction"
+                        style="@style/Widget.AntiSplit.SecondaryAction"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:minHeight="64dp"
                         android:textColor="?attr/colorOnSecondaryContainer"
                         app:backgroundTint="?attr/colorSecondaryContainer"
+                        app:icon="@drawable/ic_apps"
                         android:text="@string/select_from_installed_apps" />
 
-                    <com.google.android.material.progressindicator.LinearProgressIndicator
-                        android:id="@+id/progressIndicator"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:indeterminate="true"
-                        app:trackThickness="6dp"
-                        app:trackCornerRadius="3dp"
-                        android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -123,11 +116,35 @@
                     android:padding="20dp">
 
                     <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/mergeStatus"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="12dp"
-                        android:text="@string/expressive_activity"
-                        android:textAppearance="@style/TextAppearance.AntiSplit.Section" />
+                        android:accessibilityLiveRegion="polite"
+                        android:text="@string/expressive_ready"
+                        android:textAppearance="?attr/textAppearanceHeadlineSmall"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/mergeEmptyState"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginBottom="16dp"
+                        android:text="@string/expressive_waiting"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+
+                    <com.google.android.material.progressindicator.LinearProgressIndicator
+                        android:id="@+id/progressIndicator"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:layout_marginBottom="20dp"
+                        android:importantForAccessibility="no"
+                        android:indeterminate="true"
+                        app:trackThickness="8dp"
+                        app:trackCornerRadius="4dp"
+                        android:visibility="gone" />
 
                     <com.google.android.material.textview.MaterialTextView
                         android:id="@+id/errorField"
@@ -143,7 +160,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
-                        android:minHeight="80dp"
+                        android:minHeight="0dp"
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:textIsSelectable="true" />
@@ -158,7 +175,7 @@
         android:layout_height="wrap_content"
         android:background="?attr/colorSurfaceContainer"
         android:elevation="0dp"
-        android:gravity="end|center_vertical"
+        android:gravity="center"
         android:minHeight="64dp"
         android:orientation="horizontal"
         android:paddingStart="8dp"
@@ -172,6 +189,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:contentDescription="@string/copy_log"
+            app:tooltipText="@string/copy_log"
             android:visibility="gone"
             app:icon="@drawable/copy"
             app:iconTint="?attr/colorOnSurfaceVariant" />
@@ -182,6 +200,9 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:contentDescription="@string/install"
+            app:tooltipText="@string/install"
+            app:backgroundTint="?attr/colorPrimaryContainer"
+            app:cornerRadius="20dp"
             android:visibility="gone"
             app:icon="@drawable/ic_download"
             app:iconTint="?attr/colorPrimary" />
@@ -192,6 +213,9 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:contentDescription="@string/save"
+            app:tooltipText="@string/save"
+            app:backgroundTint="?attr/colorSecondaryContainer"
+            app:cornerRadius="20dp"
             android:visibility="gone"
             app:icon="@drawable/ic_save"
             app:iconTint="?attr/colorPrimary" />
@@ -202,6 +226,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:contentDescription="@string/cancel"
+            app:tooltipText="@string/cancel"
             android:visibility="gone"
             app:icon="@drawable/ic_close"
             app:iconTint="?attr/colorError" />

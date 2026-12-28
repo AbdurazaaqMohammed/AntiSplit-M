@@ -61,7 +61,14 @@ public final class SettingsSheet {
                 R.id.forceToggle, R.id.updateToggle };
         for (int id : settingIds) {
             View row = content.findViewById(id);
-            ((GradientDrawable) row.getBackground().mutate()).setColor(surface);
+            GradientDrawable background = (GradientDrawable) row.getBackground().mutate();
+            background.setColor(surface);
+            float small = 4 * resources.getDisplayMetrics().density;
+            float large = 24 * resources.getDisplayMetrics().density;
+            float top = id == R.id.logToggle || id == R.id.updateToggle ? large : small;
+            float bottom = id == R.id.forceToggle || id == R.id.updateToggle ? large : small;
+            background.setCornerRadii(new float[] { top, top, top, top,
+                    bottom, bottom, bottom, bottom });
         }
 
         setupTheme(content);

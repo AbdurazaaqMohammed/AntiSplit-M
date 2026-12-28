@@ -26,7 +26,7 @@
 
         <com.google.android.material.button.MaterialButtonToggleGroup
             android:id="@+id/themeToggleGroup"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             app:checkedButton="@id/systemThemeButton"
@@ -35,42 +35,42 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/lightThemeButton"
-                style="@style/Widget.Material3.Button.IconButton"
-                android:layout_width="wrap_content"
+                style="@style/Widget.AntiSplit.ThemeOption"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/light_theme"
                 app:icon="@drawable/light"
-                app:iconTint="?attr/colorOnSurface"
                 app:tooltipText="@string/light_theme" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/darkThemeButton"
-                style="@style/Widget.Material3.Button.IconButton"
-                android:layout_width="wrap_content"
+                style="@style/Widget.AntiSplit.ThemeOption"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/dark_theme"
                 app:icon="@drawable/dark"
-                app:iconTint="?attr/colorOnSurface"
                 app:tooltipText="@string/dark_theme" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/blackThemeButton"
-                style="@style/Widget.Material3.Button.IconButton"
-                android:layout_width="wrap_content"
+                style="@style/Widget.AntiSplit.ThemeOption"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/black_theme"
                 app:icon="@drawable/black"
-                app:iconTint="?attr/colorOnSurface"
                 app:tooltipText="@string/black_theme" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/systemThemeButton"
-                style="@style/Widget.Material3.Button.IconButton"
-                android:layout_width="wrap_content"
+                style="@style/Widget.AntiSplit.ThemeOption"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/system_theme"
                 app:icon="@drawable/system_theme"
-                app:iconTint="?attr/colorOnSurface"
                 app:tooltipText="@string/system_theme" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
@@ -132,15 +132,6 @@
             android:layout_height="wrap_content"
             android:minHeight="56dp"
             android:text="@string/force"
-            android:textAppearance="?attr/textAppearanceBodyLarge" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            style="@style/Widget.AntiSplit.Setting"
-            android:id="@+id/updateToggle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="56dp"
-            android:text="@string/auto_update"
             android:textAppearance="?attr/textAppearanceBodyLarge" />
 
         <View
@@ -207,20 +198,38 @@
                 android:inputType="text" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <com.google.android.material.textview.MaterialTextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
+            android:paddingBottom="12dp"
+            android:text="@string/expressive_preferences"
+            android:textAppearance="@style/TextAppearance.AntiSplit.Section" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            style="@style/Widget.AntiSplit.Setting"
+            android:id="@+id/updateToggle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/auto_update"
+            android:textAppearance="?attr/textAppearanceBodyLarge" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/langPicker"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Widget.AntiSplit.SecondaryAction"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            app:icon="@drawable/ic_language"
             android:text="@string/lang" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/abt"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Widget.AntiSplit.SecondaryAction"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            app:icon="@drawable/ic_info"
             android:text="@string/about" />
 
         <com.google.android.material.button.MaterialButton
@@ -229,6 +238,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            app:icon="@drawable/ic_download"
+            app:iconGravity="textStart"
             android:text="@string/check_update_now" />
     </LinearLayout>
 </ScrollView>
