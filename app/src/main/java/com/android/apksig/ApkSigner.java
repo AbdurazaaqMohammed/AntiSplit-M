@@ -84,7 +84,7 @@ public class ApkSigner {
      */
     private static final short ALIGNMENT_ZIP_EXTRA_DATA_FIELD_MIN_SIZE_BYTES = 6;
 
-    private static final short ANDROID_COMMON_PAGE_ALIGNMENT_BYTES = 4096;
+    private static final short NATIVE_LIBRARY_ALIGNMENT_BYTES = 16 * 1024;
 
     private static final short ANDROID_FILE_ALIGNMENT_BYTES = 4096;
 
@@ -823,7 +823,7 @@ public class ApkSigner {
         }
 
         // Fall back to filename-based defaults
-        return (entry.getName().endsWith(".so")) ? ANDROID_COMMON_PAGE_ALIGNMENT_BYTES : 4;
+        return (entry.getName().endsWith(".so")) ? NATIVE_LIBRARY_ALIGNMENT_BYTES : 4;
     }
 
     private static ByteBuffer createExtraFieldToAlignData(

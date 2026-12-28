@@ -121,7 +121,7 @@ public class ZipAligner {
     public static ZipAligner apkAligner() {
         ZipAligner zipAligner = new ZipAligner();
         zipAligner.setDefaultAlignment(ALIGNMENT_4);
-        zipAligner.setFileAlignment(PREDICATE_NATIVE_LIBS, ALIGNMENT_PAGE_4KB);
+        zipAligner.setFileAlignment(PREDICATE_NATIVE_LIBS, ALIGNMENT_PAGE_16KB);
         return zipAligner;
     }
     public static ZipAligner noAlignment() {
@@ -132,7 +132,7 @@ public class ZipAligner {
 
     private static final int NO_ALIGNMENT = 1;
     private static final int ALIGNMENT_4 = 4;
-    private static final int ALIGNMENT_PAGE_4KB = 4096;
+    private static final int ALIGNMENT_PAGE_16KB = 16 * 1024;
 
     public static final Predicate<String> PREDICATE_NATIVE_LIBS = name ->
             name.startsWith("lib/") && name.endsWith(".so");

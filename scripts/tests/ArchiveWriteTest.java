@@ -23,6 +23,15 @@ public final class ArchiveWriteTest {
             try (ArchiveFile archive = new ArchiveFile(zip)) {
                 new ApkFileWriter(out, archive.getInputSources()).write();
             }
+            try (ArchiveFile archive = new ArchiveFile(out)) {
+                Iterator<ArchiveEntry> entries = archive.getFiles();
+                entries.next();
+                ArchiveEntry lib = entries.next();
+                if (!lib.getName().equals(b.getName()) || lib.getMethod() != ZipEntry.STORED
+                        || lib.getFileOffset() % 16384 != 0)
+                    throw new AssertionError("Native library not 16 KiB aligned: " + lib.getFileOffset());
+                System.out.println("PASS native library aligned at " + lib.getFileOffset());
+            }
             try (ZipFile file = new ZipFile(out)) {
                 for (String name : new String[]{a.getName(), b.getName()}) {
                     try (DataInputStream stream = new DataInputStream(file.getInputStream(file.getEntry(name)))) {
