@@ -218,6 +218,9 @@ public class CentralEntryHeader extends CommonHeader {
         CentralEntryHeader ceh = new CentralEntryHeader();
         ceh.setSignature(ZipSignature.CENTRAL_FILE);
         ceh.setVersionMadeBy(lfh.getVersionMadeBy());
+        // Offset 4 in a local header is the version needed to extract, not
+        // the creator version. Preserve it when no archive override is set.
+        ceh.setVersionExtract(lfh.getVersionMadeBy());
         long offset = lfh.getFileOffset() - lfh.countBytes();
         ceh.setLocalRelativeOffset(offset);
         ceh.getGeneralPurposeFlag().setValue(lfh.getGeneralPurposeFlag().getValue());

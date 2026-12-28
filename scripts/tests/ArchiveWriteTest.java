@@ -21,12 +21,20 @@ public final class ArchiveWriteTest {
             b.setMethod(ZipEntry.STORED);
             new ApkFileWriter(zip, new InputSource[]{a, b}).write();
             try (ArchiveFile archive = new ArchiveFile(zip)) {
-                new ApkFileWriter(out, archive.getInputSources()).write();
+                InputSource[] sources = archive.getInputSources();
+                // Mixed producers can have different extraction versions per entry.
+                ((com.reandroid.archive.io.ArchiveFileEntrySource) sources[1])
+                        .getArchiveEntry().getLocalFileHeader().setVersionMadeBy(20);
+                ApkFileWriter rewrite = new ApkFileWriter(out, sources);
+                rewrite.setArchiveInfo(null);
+                rewrite.write();
             }
             try (ArchiveFile archive = new ArchiveFile(out)) {
                 Iterator<ArchiveEntry> entries = archive.getFiles();
                 entries.next();
                 ArchiveEntry lib = entries.next();
+                if (lib.getCentralEntryHeader().getVersionExtract() != 20)
+                    throw new AssertionError("Central directory lost local extraction version");
                 if (!lib.getName().equals(b.getName()) || lib.getMethod() != ZipEntry.STORED
                         || lib.getFileOffset() % 16384 != 0)
                     throw new AssertionError("Native library not 16 KiB aligned: " + lib.getFileOffset());
