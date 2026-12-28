@@ -17,11 +17,11 @@ package com.reandroid.archive.io;
 
 import com.reandroid.archive.Archive;
 import com.reandroid.archive.ArchiveEntry;
+import com.reandroid.common.FileChannelInputStream;
 import com.reandroid.utils.io.FileUtil;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 
 public class ArchiveFileEntrySource extends ArchiveEntrySource<ZipFileInput> {
@@ -33,14 +33,8 @@ public class ArchiveFileEntrySource extends ArchiveEntrySource<ZipFileInput> {
 
     @Override
     public byte[] getBytes(int length) throws IOException {
-        FileChannel fileChannel = getFileChannel();
-        if(getMethod() != Archive.STORED || fileChannel == null){
-            return super.getBytes(length);
-        }
-        byte[] bytes = new byte[length];
-        ByteBuffer byteBuffer = ByteBuffer.wrap(bytes);
-        fileChannel.read(byteBuffer);
-        return bytes;
+        // The entry stream bounds stored reads. Keep zero padding for header probes.
+        return super.getBytes(length);
     }
 
     FileChannel getFileChannel() throws IOException {
@@ -57,18 +51,9 @@ public class ArchiveFileEntrySource extends ArchiveEntrySource<ZipFileInput> {
             super.write(file);
             return;
         }
-        FileChannel outputChannel = FileUtil.openWriteChannel(file);
-
-        long totalTransferred = 0;
-        long remaining = getLength();
-
-        while (remaining > 0) {
-            long transferred = outputChannel.transferFrom(fileChannel, totalTransferred, remaining);
-            totalTransferred += transferred;
-            remaining -= transferred;
+        try(FileChannel outputChannel = FileUtil.openWriteChannel(file)){
+            FileChannelInputStream.transfer(fileChannel, outputChannel, getLength());
         }
-
-        outputChannel.close();
     }
 
 }

@@ -17,6 +17,7 @@ package com.reandroid.archive;
 
 import com.reandroid.archive.io.ArchiveFileEntrySource;
 import com.reandroid.archive.io.ZipFileInput;
+import com.reandroid.common.FileChannelInputStream;
 import com.reandroid.utils.io.FileUtil;
 
 import java.io.File;
@@ -38,19 +39,10 @@ public class ArchiveFile extends Archive<ZipFileInput>{
     }
     @Override
     void extractStored(File file, ArchiveEntry archiveEntry) throws IOException {
-        FileChannel outputChannel = FileUtil.openWriteChannel(file);
         FileChannel fileChannel = getZipInput().getFileChannel();
         fileChannel.position(archiveEntry.getFileOffset());
-
-        long totalTransferred = 0;
-        long remaining = archiveEntry.getDataSize();
-
-        while (remaining > 0) {
-            long transferred = outputChannel.transferFrom(fileChannel, totalTransferred, remaining);
-            totalTransferred += transferred;
-            remaining -= transferred;
+        try(FileChannel outputChannel = FileUtil.openWriteChannel(file)){
+            FileChannelInputStream.transfer(fileChannel, outputChannel, archiveEntry.getDataSize());
         }
-
-        outputChannel.close();
     }
 }

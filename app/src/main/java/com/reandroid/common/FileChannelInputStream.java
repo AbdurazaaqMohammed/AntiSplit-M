@@ -18,6 +18,7 @@ package com.reandroid.common;
 import com.reandroid.utils.io.FileUtil;
 
 import java.io.File;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -27,7 +28,9 @@ import java.nio.channels.FileChannel;
 public class FileChannelInputStream extends InputStream {
     private final FileChannel fileChannel;
     private final long totalLength;
-    private long startOffset;
+    private final long startOffset;
+    private long markPosition;
+    private long bufferStart;
     private long position;
     private final byte[] buffer;
     private int bufferPosition;
@@ -36,15 +39,20 @@ public class FileChannelInputStream extends InputStream {
     private boolean mIsClosed;
 
     public FileChannelInputStream(FileChannel fileChannel, byte[] buffer, long length) throws IOException {
+        if(length < 0 || buffer.length == 0 && length != 0){
+            throw new IllegalArgumentException("Invalid slice length or empty buffer");
+        }
         this.fileChannel = fileChannel;
         this.totalLength = length;
-        int bufferSize = buffer.length;
         this.buffer = buffer;
-        this.bufferLength = bufferSize;
-        this.bufferPosition = bufferSize;
+        this.bufferLength = 0;
+        this.bufferPosition = 0;
         this.startOffset = fileChannel.position();
     }
     public FileChannelInputStream(FileChannel fileChannel, long length, int bufferSize) throws IOException {
+        if(length < 0){
+            throw new IllegalArgumentException("Negative slice length");
+        }
         this.fileChannel = fileChannel;
         this.totalLength = length;
         if(bufferSize <= 0){
@@ -54,8 +62,8 @@ public class FileChannelInputStream extends InputStream {
             bufferSize = (int) length;
         }
         this.buffer = new byte[bufferSize];
-        this.bufferLength = bufferSize;
-        this.bufferPosition = bufferSize;
+        this.bufferLength = 0;
+        this.bufferPosition = 0;
         this.startOffset = fileChannel.position();
     }
     public FileChannelInputStream(FileChannel fileChannel, long length) throws IOException {
@@ -80,26 +88,24 @@ public class FileChannelInputStream extends InputStream {
     }
     @Override
     public int read(byte[] bytes, int offset, int length) throws IOException {
-        if(isFinished()){
-            return -1;
+        if(offset < 0 || length < 0 || offset > bytes.length - length){
+            throw new IndexOutOfBoundsException();
         }
         if(length==0){
             return 0;
         }
-        loadBuffer();
         int result = 0;
-        int read = readBuffer(bytes, offset, length);
-        result += read;
-        length = length - read;
-        offset = offset + read;
         while (length>0 && !isFinished()){
             loadBuffer();
-            read = readBuffer(bytes, offset, length);
+            int read = readBuffer(bytes, offset, length);
+            if(read == 0){
+                break;
+            }
             result += read;
             length = length - read;
             offset = offset + read;
         }
-        return result;
+        return result == 0 ? -1 : result;
     }
     private int readBuffer(byte[] bytes, int offset, int length){
         int avail = bufferLength - bufferPosition;
@@ -116,29 +122,33 @@ public class FileChannelInputStream extends InputStream {
         return read;
     }
     private void loadBuffer() throws IOException {
-        byte[] buffer = this.buffer;
-        if(this.bufferPosition < bufferLength){
+        if(position >= bufferStart && position < bufferStart + bufferLength){
+            bufferPosition = (int) (position - bufferStart);
             return;
         }
+        byte[] buffer = this.buffer;
         int length = buffer.length;
         long available = totalLength - position;
-        boolean is_last = false;
         if(length > available){
             length = (int) available;
-            is_last = true;
         }
         ByteBuffer byteBuffer = ByteBuffer.wrap(buffer, 0, length);
         FileChannel fileChannel = this.fileChannel;
+        fileChannel.position(startOffset + position);
         int bufferLength = 0;
         int read;
         while (bufferLength < length && (read = fileChannel.read(byteBuffer)) >= 0) {
+            if(read == 0){
+                if(bufferLength == 0){
+                    throw new IOException("File channel made no read progress");
+                }
+                break;
+            }
             bufferLength = bufferLength + read;
         }
+        this.bufferStart = position;
         this.bufferLength = bufferLength;
         bufferPosition = 0;
-        if (is_last) {
-            closeAuto();
-        }
     }
     private boolean isFinished() throws IOException {
         boolean finished = position >= totalLength;
@@ -178,31 +188,12 @@ public class FileChannelInputStream extends InputStream {
     @Override
     public long skip(long amount) throws IOException {
         if(amount <= 0){
-            return amount;
+            return 0;
         }
-        long remaining = amount;
-        remaining = remaining - skipBuffer(remaining);
-        if(remaining == 0){
-            return amount;
-        }
-        long availableChannel = totalLength - position;
-        if(availableChannel > remaining){
-            availableChannel = remaining;
-        }
-        position += availableChannel;
-        remaining = remaining - availableChannel;
-        amount = amount - remaining;
-        fileChannel.position(fileChannel.position() + availableChannel);
-        return amount;
-    }
-    private int skipBuffer(long amount){
-        int availableBuffer = bufferLength - bufferPosition;
-        if(availableBuffer > amount){
-            availableBuffer = (int) amount;
-        }
-        bufferPosition += availableBuffer;
-        position += availableBuffer;
-        return availableBuffer;
+        long skipped = Math.min(amount, totalLength - position);
+        position += skipped;
+        // Keep the current window even when reset temporarily moves before it.
+        return skipped;
     }
     public FileChannel getFileChannel() {
         return fileChannel;
@@ -224,13 +215,11 @@ public class FileChannelInputStream extends InputStream {
     }
     @Override
     public void reset() throws IOException {
-        position = 0;
-        bufferPosition = bufferLength;
-        fileChannel.position(startOffset);
+        position = markPosition;
     }
     @Override
     public int available(){
-        return (int) (totalLength - position);
+        return (int) Math.min(Integer.MAX_VALUE, totalLength - position);
     }
     @Override
     public boolean markSupported() {
@@ -238,10 +227,7 @@ public class FileChannelInputStream extends InputStream {
     }
     @Override
     public synchronized void mark(int readLimit){
-        if(readLimit < 0){
-            readLimit = 0;
-        }
-        startOffset = readLimit;
+        markPosition = position;
     }
     @Override
     public String toString(){
@@ -249,15 +235,53 @@ public class FileChannelInputStream extends InputStream {
     }
 
     public static byte[] read(File file, int length) throws IOException{
-        FileChannelInputStream inputStream = new FileChannelInputStream(file,length, length);
-        inputStream.loadBuffer();
-        inputStream.closeAuto();
-        return inputStream.buffer;
+        byte[] bytes = new byte[length];
+        read(file, bytes, length);
+        return bytes;
     }
     public static void read(File file, byte[] buffer, int length) throws IOException{
-        FileChannelInputStream inputStream = new FileChannelInputStream(file, buffer, length);
-        inputStream.loadBuffer();
-        inputStream.closeAuto();
+        if(length < 0 || length > buffer.length){
+            throw new IndexOutOfBoundsException();
+        }
+        try(FileChannelInputStream inputStream = new FileChannelInputStream(file, length, DEFAULT_BUFFER_SIZE)){
+            inputStream.read(buffer, 0, length);
+        }
+    }
+
+    /** Copy exactly length bytes, including on channels without transfer support. */
+    public static void transfer(FileChannel input, FileChannel output, long length) throws IOException {
+        if(length < 0){
+            throw new IOException("Negative transfer length");
+        }
+        long copied = 0;
+        ByteBuffer fallback = null;
+        while(copied < length){
+            long count = output.transferFrom(input, copied, length - copied);
+            if(count > 0){
+                copied += count;
+                continue;
+            }
+            if(fallback == null){
+                fallback = ByteBuffer.allocate(8192);
+            }
+            fallback.clear();
+            fallback.limit((int) Math.min(fallback.capacity(), length - copied));
+            int read = input.read(fallback);
+            if(read < 0){
+                throw new EOFException("Truncated stored entry");
+            }
+            if(read == 0){
+                throw new IOException("File channel made no read progress");
+            }
+            fallback.flip();
+            output.position(copied);
+            while(fallback.hasRemaining()){
+                if(output.write(fallback) <= 0){
+                    throw new IOException("File channel made no write progress");
+                }
+            }
+            copied += read;
+        }
     }
 
     private static final int DEFAULT_BUFFER_SIZE = 1024 * 100;

@@ -49,10 +49,28 @@ public abstract class InputSource {
     }
 
     public byte[] getBytes(int length) throws IOException{
-        InputStream inputStream = openStream();
         byte[] bytes = new byte[length];
-        inputStream.read(bytes, 0, length);
-        close(inputStream);
+        InputStream inputStream = openStream();
+        try {
+            int offset = 0;
+            while(offset < length){
+                int read = inputStream.read(bytes, offset, length - offset);
+                if(read < 0){
+                    break;
+                }
+                if(read == 0){
+                    int value = inputStream.read();
+                    if(value < 0){
+                        break;
+                    }
+                    bytes[offset++] = (byte) value;
+                }else {
+                    offset += read;
+                }
+            }
+        }finally {
+            close(inputStream);
+        }
         return bytes;
     }
     public void disposeInputSource(){
