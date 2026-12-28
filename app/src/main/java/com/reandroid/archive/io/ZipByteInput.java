@@ -30,7 +30,7 @@ public class ZipByteInput extends ZipInput{
     }
     public ZipByteInput(byte[] array, int offset, int length){
         if(offset >= array.length){
-            offset = array.length - 1;
+            offset = array.length;
         }
         if(offset < 0){
             offset = 0;
@@ -80,14 +80,9 @@ public class ZipByteInput extends ZipInput{
         if(minLength <= 0){
             return new byte[0];
         }
-        if(minLength > this.length){
-            if(this.offset == 0){
-                return array.clone();
-            }
-            minLength = this.length;
-        }
+        minLength = Math.min(minLength, length);
         byte[] bytes = new byte[minLength];
-        int offset = array.length - this.offset - minLength;
+        int offset = this.offset + length - minLength;
         System.arraycopy(array, offset, bytes, 0, minLength);
         return bytes;
     }

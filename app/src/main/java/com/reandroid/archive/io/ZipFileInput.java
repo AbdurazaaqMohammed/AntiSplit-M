@@ -69,7 +69,9 @@ public class ZipFileInput extends ZipInput {
         FileChannel fileChannel = getFileChannel();
         fileChannel.position(position);
         ByteBuffer buffer = ByteBuffer.allocate(minLength);
-        fileChannel.read(buffer);
+        while (buffer.hasRemaining()) {
+            if (fileChannel.read(buffer) <= 0) throw new EOFException("Incomplete ZIP footer");
+        }
         return buffer.array();
     }
     public FileChannel getFileChannel() throws IOException {

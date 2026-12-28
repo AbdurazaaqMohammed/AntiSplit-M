@@ -43,13 +43,18 @@ public abstract class Archive<T extends ZipInput> implements Closeable {
 
     public Archive(T zipInput) throws IOException {
         this.zipInput = zipInput;
-        CentralFileDirectory cfd = new CentralFileDirectory();
-        cfd.visit(zipInput);
-        this.endRecord = cfd.getEndRecord();
-        LocalFileDirectory lfd = new LocalFileDirectory(cfd);
-        lfd.visit(zipInput);
-        this.entryList  = lfd.buildArchiveEntryList();
-        this.apkSignatureBlock = lfd.getApkSigBlock();
+        try {
+            CentralFileDirectory cfd = new CentralFileDirectory();
+            cfd.visit(zipInput);
+            this.endRecord = cfd.getEndRecord();
+            LocalFileDirectory lfd = new LocalFileDirectory(cfd);
+            lfd.visit(zipInput);
+            this.entryList  = lfd.buildArchiveEntryList();
+            this.apkSignatureBlock = lfd.getApkSigBlock();
+        } catch (IOException | RuntimeException | Error failure) {
+            try { zipInput.close(); } catch (IOException close) { failure.addSuppressed(close); }
+            throw failure;
+        }
     }
 
     public ZipEntryMap createZipEntryMap(){

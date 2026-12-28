@@ -31,14 +31,14 @@ public class EndRecord extends ZipHeader{
     }
 
     public int getTotalBytesCount(){
-        int count = countBytes();
+        int count = countBytes() + getLastShort();
         ZipHeader zipHeader = getZip64Locator();
         if(zipHeader != null){
-            count += zip64Locator.countBytes();
+            count += zipHeader.countBytes();
         }
         zipHeader = getZip64Record();
         if(zipHeader != null){
-            count += zip64Locator.countBytes();
+            count += zipHeader.countBytes();
         }
         return count;
     }
@@ -81,27 +81,26 @@ public class EndRecord extends ZipHeader{
         int offset = 0;
         for(offset = start; offset >= 0; offset--){
             putBytes(footer, offset, 0, minLength);
-            if(isValidSignature()){
+            if(isValidSignature() && getLastShort() == start - offset){
                 break;
             }
         }
-        if(!isValidSignature()){
+        if(offset < 0){
             throw new ArchiveException("Failed to find end record");
         }
-        if(!isZip64Value()){
+        boolean requiresLocator = isZip64Value() || getLengthOfCentralDirectory() == 0xffffffffL;
+        if (!requiresLocator && getTotalNumberOfDirectories() != 0xffff) {
             return;
         }
         Zip64Locator zip64Locator = new Zip64Locator();
         minLength = Zip64Locator.MIN_LENGTH;
         offset = offset - minLength;
-        while (offset >= 0){
+        if (offset >= 0) {
             zip64Locator.putBytes(footer, offset, 0, minLength);
-            if(zip64Locator.isValidSignature()){
-                break;
-            }
-            offset--;
         }
         if(!zip64Locator.isValidSignature()){
+            // A classic ZIP can contain exactly 65,535 entries.
+            if (!requiresLocator) return;
             throw new ArchiveException("Failed to find zip64 locator");
         }
         setZip64Locator(zip64Locator);
@@ -141,6 +140,7 @@ public class EndRecord extends ZipHeader{
         }
     }
     public long getLengthOfCentralDirectory(){
+        if (zip64Record != null) return zip64Record.getSizeOfCD();
         return getIntegerUnsigned(OFFSET_lengthOfCentralDirectory);
     }
     public void setLengthOfCentralDirectory(long value){

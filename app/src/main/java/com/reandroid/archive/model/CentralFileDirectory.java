@@ -19,6 +19,7 @@ import com.reandroid.archive.block.*;
 import com.reandroid.archive.io.ZipInput;
 
 import java.io.IOException;
+import java.util.zip.ZipException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,10 +47,20 @@ public class CentralFileDirectory {
     public void visit(ZipInput zipInput) throws IOException {
         EndRecord endRecord = new EndRecord();
         endRecord.findEndRecord(zipInput);
-        InputStream inputStream = zipInput.getInputStream(endRecord.getOffsetOfCentralDirectory(),
-                endRecord.getLengthOfCentralDirectory());
+        long offset = endRecord.getOffsetOfCentralDirectory();
+        long length = endRecord.getLengthOfCentralDirectory();
+        long limit = zipInput.getLength() - endRecord.getTotalBytesCount();
+        if (offset < 0 || length < 0 || offset > limit || length > limit - offset)
+            throw new ZipException("Central directory outside archive");
         this.endRecord = endRecord;
-        this.headerList = loadCentralFileHeaders(inputStream, endRecord.getTotalNumberOfDirectories());
+        int count = endRecord.getTotalNumberOfDirectories();
+        try (InputStream input = zipInput.getInputStream(offset, length)) {
+            this.headerList = loadCentralFileHeaders(input, count);
+        }
+        Zip64Record extended = endRecord.getZip64Record();
+        long expected = extended == null ? count : extended.getTotalCDRecords();
+        if (expected != headerList.size())
+            throw new ZipException("Incomplete ZIP directory");
         this.signatureFooter = tryFindSignatureFooter(zipInput, endRecord);
     }
     private List<CentralEntryHeader> loadCentralFileHeaders(InputStream inputStream, int capacity) throws IOException {
@@ -61,14 +72,11 @@ public class CentralFileDirectory {
             ceh = new CentralEntryHeader();
             ceh.readBytes(inputStream);
         }
-        inputStream.close();
         return headerList;
     }
     private SignatureFooter tryFindSignatureFooter(ZipInput zipInput, EndRecord endRecord) throws IOException {
-        long lenCd = endRecord.getLengthOfCentralDirectory();
-        int endLength = endRecord.getTotalBytesCount();
         int length = SignatureFooter.MIN_SIZE;
-        long offset = zipInput.getLength() - endLength - lenCd - length;
+        long offset = endRecord.getOffsetOfCentralDirectory() - length;
         if(offset < 0){
             return null;
         }

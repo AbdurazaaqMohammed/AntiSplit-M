@@ -60,7 +60,10 @@ public class LocalFileDirectory {
 
             lfh.setCentralEntryHeader(ceh);
 
-            inputStream.skip(lfh.getDataSize());
+            long remaining = centralFileDirectory.getEndRecord().getOffsetOfCentralDirectory() - offset;
+            if (lfh.getDataSize() < 0 || lfh.getDataSize() > remaining
+                    || inputStream.skip(lfh.getDataSize()) != lfh.getDataSize())
+                throw new java.util.zip.ZipException("APK entry exceeds data region");
 
             lfh.updateDataDescriptor();
             DataDescriptor dataDescriptor = lfh.getDataDescriptor();
@@ -84,6 +87,8 @@ public class LocalFileDirectory {
             return;
         }
         EndRecord endRecord = cfd.getEndRecord();
+        if (footer.getSignatureSize() > endRecord.getOffsetOfCentralDirectory() - 8)
+            throw new java.util.zip.ZipException("Invalid APK signing block size");
         long length = footer.getSignatureSize() + 8;
         long offset = endRecord.getOffsetOfCentralDirectory() - length;
         ApkSignatureBlock apkSignatureBlock = new ApkSignatureBlock(footer);
