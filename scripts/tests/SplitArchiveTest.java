@@ -1,0 +1,263 @@
+import com.abdurazaaqmohammed.utils.SplitArchive;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
+import java.util.zip.ZipOutputStream;
+
+/** Host-only regression tests. No Android SDK or test framework is needed. */
+public final class SplitArchiveTest {
+    private static final long LARGE_SIZE = 96L * 1024 * 1024;
+    private static Path root;
+    private static int passed;
+
+    public static void main(String[] args) throws Exception {
+        root = Files.createTempDirectory("split-archive-test-");
+        try {
+            run("nested, uppercase, stored/deflated, same leaf, safe paths", SplitArchiveTest::entries);
+            run("exact-path exclusions", SplitArchiveTest::exclusions);
+            run("all excluded", SplitArchiveTest::allExcluded);
+            run("malformed stored CRC", () -> malformedCrc(ZipEntry.STORED));
+            run("malformed deflated CRC", () -> malformedCrc(ZipEntry.DEFLATED));
+            run("standalone APK", SplitArchiveTest::standalone);
+            run("empty archive", SplitArchiveTest::emptyArchive);
+            run("archive without APKs", SplitArchiveTest::noApks);
+            run("empty APK and partial-file cleanup", SplitArchiveTest::emptyApk);
+            run("96 MiB bounded streaming", SplitArchiveTest::large);
+            System.out.println("PASS: " + passed + " tests; max heap="
+                    + Runtime.getRuntime().maxMemory() + " bytes");
+        } finally {
+            // Delete only this test run's unique temporary directory.
+            try (Stream<Path> paths = Files.walk(root)) {
+                for (Path path : (Iterable<Path>) paths.sorted(Comparator.reverseOrder())::iterator)
+                    Files.delete(path);
+            }
+        }
+    }
+
+    private static void entries() throws Exception {
+        Path zip = archive("entries.zip", new String[]{"nested/base.apk", "other/base.apk",
+                "UPPER.APK", "../escape.apk", "ignored.txt", "directory.apk/"},
+                new int[]{ZipEntry.STORED, ZipEntry.DEFLATED, ZipEntry.DEFLATED,
+                        ZipEntry.STORED, ZipEntry.DEFLATED, ZipEntry.STORED},
+                new long[]{17, 31, 43, 59, 5, 0});
+        Path output = output("entries-out");
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            List<String> expected = Arrays.asList("nested/base.apk", "other/base.apk",
+                    "UPPER.APK", "../escape.apk");
+            check(archive.names().equals(expected), "entry names/order");
+            archive.names().clear();
+            check(archive.names().equals(expected), "names must be a defensive copy");
+            archive.extract(output.toFile(), null);
+        }
+        checkFiles(output, 17, 31, 43, 59);
+        check(!Files.exists(root.resolve("escape.apk")), "untrusted path escaped output");
+    }
+
+    private static Path exclusionsArchive(String name) throws Exception {
+        return archive(name, new String[]{"first/base.apk", "second/base.apk", "third.APK"},
+                new int[]{ZipEntry.STORED, ZipEntry.DEFLATED, ZipEntry.DEFLATED},
+                new long[]{11, 23, 37});
+    }
+
+    private static void exclusions() throws Exception {
+        Path zip = exclusionsArchive("exclusions.zip");
+        Path output = output("exclusions-out");
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            archive.extract(output.toFile(), Arrays.asList("first/base.apk", "base.apk", "missing.apk"));
+        }
+        checkFiles(output, 23, 37);
+        Path none = output("empty-exclusions-out");
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            archive.extract(none.toFile(), Collections.emptyList());
+        }
+        checkFiles(none, 11, 23, 37);
+    }
+
+    private static void allExcluded() throws Exception {
+        Path zip = exclusionsArchive("all-excluded.zip");
+        Path output = output("all-excluded-out");
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            expectProblem(SplitArchive.Problem.NO_SELECTION,
+                    () -> archive.extract(output.toFile(), archive.names()));
+        }
+        checkFiles(output);
+    }
+
+    private static void malformedCrc(int method) throws Exception {
+        Path zip = archive("bad-crc-" + method + ".zip", new String[]{"base.apk"},
+                new int[]{method}, new long[]{4096});
+        boolean patched = false;
+        try (RandomAccessFile file = new RandomAccessFile(zip.toFile(), "rw")) {
+            // Flip only the central-directory CRC. Keep compressed payloads valid.
+            for (long position = 0; position + 20 <= file.length(); position++) {
+                file.seek(position);
+                if (file.readInt() == 0x504b0102) {
+                    file.seek(position + 16);
+                    int value = file.read();
+                    file.seek(position + 16);
+                    file.write(value ^ 1);
+                    patched = true;
+                    break;
+                }
+            }
+        }
+        check(patched, "central directory not found");
+        Path output = output("bad-crc-" + method + "-out");
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            try {
+                archive.extract(output.toFile(), null);
+                throw new AssertionError("malformed CRC accepted");
+            } catch (ZipException expected) {
+                checkFiles(output);
+            }
+        }
+    }
+
+    private static void standalone() throws Exception {
+        Path zip = archive("standalone.apk", new String[]{"AndroidManifest.xml", "nested.apk"},
+                new int[]{ZipEntry.DEFLATED, ZipEntry.STORED}, new long[]{17, 19});
+        expectOpenProblem(zip, SplitArchive.Problem.SINGLE_APK);
+    }
+
+    private static void emptyArchive() throws Exception {
+        Path zip = archive("empty.zip", new String[0], new int[0], new long[0]);
+        expectOpenProblem(zip, SplitArchive.Problem.NO_APKS);
+    }
+
+    private static void noApks() throws Exception {
+        Path zip = archive("no-apks.zip", new String[]{"readme.txt"},
+                new int[]{ZipEntry.DEFLATED}, new long[]{9});
+        expectOpenProblem(zip, SplitArchive.Problem.NO_APKS);
+    }
+
+    private static void emptyApk() throws Exception {
+        Path zip = archive("empty-apk.zip", new String[]{"base.apk"},
+                new int[]{ZipEntry.STORED}, new long[]{0});
+        Path output = output("empty-apk-out");
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            try {
+                archive.extract(output.toFile(), null);
+                throw new AssertionError("empty APK accepted");
+            } catch (ZipException expected) {
+                checkFiles(output);
+            }
+        }
+    }
+
+    private static void large() throws Exception {
+        check(Runtime.getRuntime().maxMemory() <= 24L * 1024 * 1024,
+                "run this suite with -Xmx24m");
+        Path zip = archive("large.zip", new String[]{"nested/large.APK"},
+                new int[]{ZipEntry.DEFLATED}, new long[]{LARGE_SIZE});
+        Path output = output("large-out");
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            archive.extract(output.toFile(), null);
+        }
+        checkFiles(output, LARGE_SIZE);
+        System.out.println("  streamed and verified " + LARGE_SIZE + " uncompressed bytes");
+    }
+
+    private static Path archive(String name, String[] names, int[] methods, long[] sizes)
+            throws IOException {
+        Path path = root.resolve(name);
+        byte[] buffer = pattern();
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(path))) {
+            for (int i = 0; i < names.length; i++) {
+                ZipEntry entry = new ZipEntry(names[i]);
+                entry.setMethod(methods[i]);
+                if (methods[i] == ZipEntry.STORED) {
+                    entry.setSize(sizes[i]);
+                    entry.setCrc(expectedCrc(sizes[i]));
+                }
+                zip.putNextEntry(entry);
+                long remaining = sizes[i];
+                while (remaining > 0) {
+                    int length = (int) Math.min(buffer.length, remaining);
+                    zip.write(buffer, 0, length);
+                    remaining -= length;
+                }
+                zip.closeEntry();
+            }
+        }
+        return path;
+    }
+
+    private static byte[] pattern() {
+        byte[] buffer = new byte[64 * 1024];
+        for (int i = 0; i < buffer.length; i++) buffer[i] = (byte) (i * 31 + i / 251);
+        return buffer;
+    }
+
+    private static long expectedCrc(long size) {
+        CRC32 crc = new CRC32();
+        byte[] buffer = pattern();
+        while (size > 0) {
+            int length = (int) Math.min(buffer.length, size);
+            crc.update(buffer, 0, length);
+            size -= length;
+        }
+        return crc.getValue();
+    }
+
+    private static void checkFiles(Path directory, long... sizes) throws IOException {
+        try (Stream<Path> paths = Files.list(directory)) {
+            check(paths.count() == sizes.length, "unexpected output file count: " + directory);
+        }
+        byte[] buffer = new byte[64 * 1024];
+        for (int i = 0; i < sizes.length; i++) {
+            Path path = directory.resolve("module_" + i + ".apk");
+            check(Files.size(path) == sizes[i], "wrong output size: " + path);
+            CRC32 actual = new CRC32();
+            try (InputStream in = Files.newInputStream(path)) {
+                int count;
+                while ((count = in.read(buffer)) != -1) actual.update(buffer, 0, count);
+            }
+            check(actual.getValue() == expectedCrc(sizes[i]), "wrong output bytes: " + path);
+        }
+    }
+
+    private static Path output(String name) throws IOException {
+        return Files.createDirectory(root.resolve(name));
+    }
+
+    private static void expectOpenProblem(Path zip, SplitArchive.Problem problem) throws Exception {
+        expectProblem(problem, () -> {
+            try (SplitArchive ignored = new SplitArchive(zip.toFile())) {
+                throw new AssertionError("archive unexpectedly accepted");
+            }
+        });
+    }
+
+    private static void expectProblem(SplitArchive.Problem problem, Checked action) throws Exception {
+        try {
+            action.run();
+            throw new AssertionError("expected " + problem);
+        } catch (SplitArchive.Failure error) {
+            check(error.problem == problem, "expected " + problem + ", got " + error.problem);
+        }
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static void run(String name, Checked test) throws Exception {
+        test.run();
+        passed++;
+        System.out.println("PASS " + name);
+    }
+
+    private interface Checked { void run() throws Exception; }
+}
