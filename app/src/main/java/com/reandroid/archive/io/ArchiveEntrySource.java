@@ -21,8 +21,6 @@ import com.reandroid.archive.ArchiveEntry;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.zip.Inflater;
-import java.util.zip.InflaterInputStream;
 
 public class ArchiveEntrySource<T extends ZipInput> extends InputSource {
 
@@ -62,9 +60,9 @@ public class ArchiveEntrySource<T extends ZipInput> extends InputSource {
         if(method == Archive.DEFLATED) {
             return true;
         }
-        try{
+        try(InputStream probe = openInflaterInputStream()){
             byte[] buffer = new byte[1024];
-            openInflaterInputStream().read(buffer, 0, buffer.length);
+            probe.read(buffer, 0, buffer.length);
             archiveEntry.setMethod(Archive.DEFLATED);
             this.setMethod(Archive.DEFLATED);
             return true;
@@ -85,8 +83,7 @@ public class ArchiveEntrySource<T extends ZipInput> extends InputSource {
         ArchiveEntry archiveEntry = getArchiveEntry();
         InputStream inputStream = getZipSource().getInputStream(
                 archiveEntry.getFileOffset(), archiveEntry.getDataSize());
-        return new InflaterInputStream(inputStream,
-                new Inflater(true), 64 * 1024);
+        return OwnedInflaterInputStream.open(inputStream);
     }
     @Override
     public long getLength() throws IOException{

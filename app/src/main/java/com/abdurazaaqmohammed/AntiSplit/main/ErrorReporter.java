@@ -8,7 +8,6 @@ import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
-import com.abdurazaaqmohammed.utils.SplitArchive;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -18,6 +17,8 @@ import androidx.appcompat.app.AlertDialog;
 import com.abdurazaaqmohammed.AntiSplit.R;
 import com.abdurazaaqmohammed.utils.AppVersion;
 import com.abdurazaaqmohammed.utils.FileUtils;
+import com.abdurazaaqmohammed.utils.SplitArchive;
+import com.reandroid.archive.io.OwnedInflaterInputStream;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 public final class ErrorReporter {
@@ -78,6 +79,8 @@ public final class ErrorReporter {
     private static int diagnose(Throwable error, boolean saving) {
         Throwable t = error;
         for (int depth = 0; t != null && depth < 12; depth++, t = t.getCause()) {
+            if (t instanceof OwnedInflaterInputStream.TableTooLargeException)
+                return R.string.out_of_memory_message;
             if (t instanceof SplitArchive.Failure) {
                 switch (((SplitArchive.Failure) t).problem) {
                     case SINGLE_APK: return R.string.error_single_apk;

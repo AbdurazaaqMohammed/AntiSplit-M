@@ -31,8 +31,6 @@ import com.reandroid.utils.io.IOUtil;
 import java.io.*;
 import java.util.*;
 import com.reandroid.utils.function.Predicate;
-import java.util.zip.Inflater;
-import java.util.zip.InflaterInputStream;
 
 public abstract class Archive<T extends ZipInput> implements Closeable {
 
@@ -122,8 +120,7 @@ public abstract class Archive<T extends ZipInput> implements Closeable {
         if(!archiveEntry.isCompressed()){
             return rawInputStream;
         }
-        return new InflaterInputStream(rawInputStream,
-                new Inflater(true), 64 * 1024);
+        return OwnedInflaterInputStream.open(rawInputStream);
     }
     public Iterator<ArchiveEntry> getFiles() {
         return iterator(ArchiveEntry::isFile);

@@ -24,6 +24,9 @@ import com.reandroid.archive.WriteProgress;
 import com.reandroid.archive.ZipEntryMap;
 import com.reandroid.archive.block.ApkSignatureBlock;
 import com.reandroid.archive.io.ArchiveFileEntrySource;
+import com.reandroid.archive.io.ArchiveEntrySource;
+import com.reandroid.archive.io.OwnedInflaterInputStream;
+import com.reandroid.arsc.io.BlockReader;
 import com.reandroid.archive.writer.ApkByteWriter;
 import com.reandroid.archive.writer.ApkFileWriter;
 import com.reandroid.archive.writer.ApkStreamWriter;
@@ -903,11 +906,8 @@ public class ApkModule implements ApkFile, Closeable {
             return null;
         }
         setManifestOriginalSource(inputSource);
-        InputStream inputStream;
-        try {
-            inputStream = inputSource.openStream();
+        try (InputStream inputStream = inputSource.openStream()) {
             AndroidManifestBlock manifestBlock = AndroidManifestBlock.load(inputStream);
-            inputStream.close();
             this.mManifestBlock = manifestBlock;
             BlockInputSource<AndroidManifestBlock> blockInputSource = new BlockInputSource<>(
                     inputSource.getName(),manifestBlock);
@@ -1115,7 +1115,9 @@ public class ApkModule implements ApkFile, Closeable {
         }
         if (resXmlDocument == null) {
             resXmlDocument = new ResXmlDocument();
-            resXmlDocument.readBytes(inputSource.openStream());
+            try (InputStream input = inputSource.openStream()) {
+                resXmlDocument.readBytes(input);
+            }
         }
         resXmlDocument.setApkFile(this);
         if (resXmlDocument.getPackageBlock() == null) {
@@ -1175,10 +1177,9 @@ public class ApkModule implements ApkFile, Closeable {
         }
         if ((inputSource instanceof ArchiveFileEntrySource)
                 ||(inputSource instanceof FileInputSource)) {
-            InputStream inputStream = inputSource.openStream();
-            TableStringPool stringPool = TableStringPool.readFromTable(inputStream);
-            inputStream.close();
-            return stringPool;
+            try (InputStream inputStream = inputSource.openStream()) {
+                return TableStringPool.readFromTable(inputStream);
+            }
         }
         return getTableBlock().getStringPool();
     }
@@ -1192,9 +1193,20 @@ public class ApkModule implements ApkFile, Closeable {
             tableBlock = (TableBlock) ((BlockInputSource<?>) inputSource).getBlock();
         } else {
             setTableOriginalSource(inputSource);
-            InputStream inputStream = inputSource.openStream();
-            tableBlock = TableBlock.load(inputStream);
-            inputStream.close();
+            if (inputSource instanceof ArchiveEntrySource
+                    && ((ArchiveEntrySource<?>) inputSource).getArchiveEntry().getMethod()
+                    == com.reandroid.archive.Archive.DEFLATED) {
+                long size = ((ArchiveEntrySource<?>) inputSource).getArchiveEntry().getSize();
+                byte[] bytes = OwnedInflaterInputStream.readTable(inputSource.openStream(), size);
+                try (BlockReader reader = new BlockReader(bytes)) {
+                    tableBlock = new TableBlock();
+                    tableBlock.readBytes(reader);
+                }
+            } else {
+                try (InputStream inputStream = inputSource.openStream()) {
+                    tableBlock = TableBlock.load(inputStream);
+                }
+            }
         }
         BlockInputSource<TableBlock> blockInputSource = new BlockInputSource<>(
                 inputSource.getName(), tableBlock);
