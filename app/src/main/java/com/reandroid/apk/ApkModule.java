@@ -607,6 +607,13 @@ public class ApkModule implements ApkFile, Closeable {
     public void updateUncompressedFiles() {
         getUncompressedFiles().apply(getZipEntryMap());
         applyExtractNativeLibs();
+        // Android 11+ requires a stored, four-byte-aligned resource table for
+        // apps targeting API 30+. ZipAligner aligns stored entries on write.
+        InputSource table = getInputSource(TableBlock.FILE_NAME);
+        if (table != null) {
+            table.setUncompressed(true);
+            getUncompressedFiles().addPath(TableBlock.FILE_NAME);
+        }
         // Always ship lib/*.so uncompressed. This is mandatory when the manifest
         // declares extractNativeLibs="false", harmless otherwise (the installer
         // extracts them), and lets the writer copy them zero-copy instead of

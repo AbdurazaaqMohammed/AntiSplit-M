@@ -141,8 +141,18 @@ final class ResourceInflationChecks {
             out.closeEntry();
         }
         try (ArchiveFile archive = new ArchiveFile(zip)) {
-            load(new ApkModule(archive.createZipEntryMap()));
+            ApkModule module = new ApkModule(archive.createZipEntryMap());
+            load(module);
             check(true, "module table parse method=" + method);
+            File rewritten = File.createTempFile("table-output", ".apk");
+            try {
+                module.writeApk(rewritten);
+                try (ArchiveFile result = new ArchiveFile(rewritten)) {
+                    com.reandroid.archive.ArchiveEntry entry = result.getFiles().next();
+                    check("resources.arsc".equals(entry.getName()) && entry.getMethod() == ZipEntry.STORED
+                            && entry.getFileOffset() % 4 == 0, "Android 11 resource table layout, input method=" + method);
+                }
+            } finally { rewritten.delete(); }
             try (InputStream input = archive.openInputStream(archive.iterator().next())) {
                 check(input.read() == (table[0] & 255), "Archive inflater method=" + method);
             }
