@@ -21,27 +21,81 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 
 public class FileChannelOutputStream extends OutputStream {
-    private final FileChannel fileChannel;
-    public FileChannelOutputStream(FileChannel fileChannel){
-        this.fileChannel = fileChannel;
+    private final FileChannel channel;
+    private final ByteBuffer buffer = ByteBuffer.allocateDirect(256 * 1024);
+    private long written;
+
+    public FileChannelOutputStream(FileChannel channel) throws IOException {
+        this.channel = channel;
+        written = channel.position();
     }
-    @Override
-    public void write(byte[] bytes) throws IOException {
-        write(bytes, 0, bytes.length);
+
+    long position() {
+        return written + buffer.position();
     }
+
+    void position(long offset) throws IOException {
+        flush();
+        channel.position(offset);
+        written = offset;
+    }
+
     @Override
     public void write(byte[] bytes, int offset, int length) throws IOException {
-        long position = fileChannel.position();
-        length = fileChannel.write(ByteBuffer.wrap(bytes, offset, length));
-        fileChannel.position(position + length);
+        if (offset < 0 || length < 0 || offset > bytes.length - length)
+            throw new IndexOutOfBoundsException();
+        while (length > 0) {
+            if (!buffer.hasRemaining()) flush();
+            int count = Math.min(length, buffer.remaining());
+            buffer.put(bytes, offset, count);
+            offset += count;
+            length -= count;
+        }
     }
-    @Override
-    public void write(int i) throws IOException {
-        byte b = (byte) (i & 0xff);
-        write(new byte[]{b});
-    }
-    @Override
-    public void close(){
 
+    @Override
+    public void write(int value) throws IOException {
+        if (!buffer.hasRemaining()) flush();
+        buffer.put((byte) value);
+    }
+
+    // Pack unchanged, already-compressed slices alongside their ZIP headers.
+    void copy(FileChannel input, long offset, long length) throws IOException {
+        if (offset < 0 || length < 0 || offset > Long.MAX_VALUE - length)
+            throw new IOException("Invalid entry range");
+        while (length > 0) {
+            if (!buffer.hasRemaining()) flush();
+            int count = (int) Math.min(length, buffer.remaining());
+            buffer.limit(buffer.position() + count);
+            int read;
+            try {
+                read = input.read(buffer, offset);
+            } finally {
+                buffer.limit(buffer.capacity());
+            }
+            if (read <= 0) throw new java.io.EOFException("Truncated APK entry");
+            length -= read;
+            offset += read;
+        }
+    }
+
+    @Override
+    public void flush() throws IOException {
+        buffer.flip();
+        try {
+            while (buffer.hasRemaining()) {
+                int count = channel.write(buffer);
+                if (count <= 0) throw new IOException("APK output made no progress");
+                written += count;
+            }
+        } finally {
+            buffer.clear();
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        // The owning ZipFileOutput closes the channel, not individual deflaters.
+        flush();
     }
 }

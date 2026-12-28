@@ -20,7 +20,6 @@ import com.reandroid.utils.io.FileUtil;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 
 public class ZipFileOutput extends ZipOutput{
@@ -34,35 +33,24 @@ public class ZipFileOutput extends ZipOutput{
     public File getFile() {
         return file;
     }
-    public void write(FileChannel input, long length) throws IOException{
-        FileChannel fileChannel = getFileChannel();
-        long pos = fileChannel.position();
-
-        long totalTransferred = 0;
-        long remaining = length;
-
-        while (remaining > 0) {
-            long transferred = fileChannel.transferFrom(input, pos + totalTransferred, remaining);
-            totalTransferred += transferred;
-            remaining -= transferred;
-        }
-
-        fileChannel.position(pos + totalTransferred);
+    public void write(ZipFileInput input, long offset, long length) throws IOException {
+        getOutputStream().copy(input.getFileChannel(), offset, length);
     }
 
     @Override
     public long position() throws IOException {
-        return getFileChannel().position();
+        return getOutputStream().position();
     }
     @Override
     public void position(long pos) throws IOException {
-        getFileChannel().position(pos);
+        getOutputStream().position(pos);
     }
     @Override
     public void close() throws IOException {
-        FileChannel fileChannel = this.fileChannel;
-        if(fileChannel != null){
-            fileChannel.close();
+        if (fileChannel != null && fileChannel.isOpen()) {
+            try (FileChannel owned = fileChannel) {
+                if (outputStream != null) outputStream.flush();
+            }
         }
     }
     @Override
@@ -87,19 +75,14 @@ public class ZipFileOutput extends ZipOutput{
 
     @Override
     public void write(InputStream inputStream) throws IOException {
-        FileChannel fileChannel = getFileChannel();
-        long pos = fileChannel.position();
-        int bufferLength = 256 * 1024;
-        byte[] buffer = new byte[bufferLength];
-        long result = 0;
-        int read;
-        while ((read = inputStream.read(buffer, 0, bufferLength)) > 0){
-            ByteBuffer byteBuffer = ByteBuffer.wrap(buffer, 0, read);
-            fileChannel.write(byteBuffer);
-            result += read;
+        try (InputStream input = inputStream) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (count == 0) throw new IOException("APK input made no progress");
+                getOutputStream().write(buffer, 0, count);
+            }
         }
-        inputStream.close();
-        fileChannel.position(pos + result);
     }
     @Override
     public FileChannelOutputStream getOutputStream() throws IOException {

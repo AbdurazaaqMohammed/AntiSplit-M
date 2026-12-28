@@ -54,8 +54,7 @@ class OutputSource {
         LocalFileHeader lfh = getLocalFileHeader();
         InputSource inputSource = getInputSource();
         // ARSC / XML blocks serialize as a huge number of very small writes.
-        // FileChannelOutputStream is unbuffered, so each of those used to become
-        // a separate channel write (tens of thousands of syscalls per merge).
+        // Coalesce these before copying into the file writer or stream backend.
         BufferedOutputStream rawStream = new BufferedOutputStream(
                 zipOutput.getOutputStream(), 64 * 1024);
         CountingOutputStream<OutputStream> rawCounter = new CountingOutputStream<>(rawStream);

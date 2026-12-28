@@ -16,12 +16,10 @@
 package com.reandroid.archive.writer;
 
 import com.reandroid.archive.InputSource;
-import com.reandroid.archive.block.LocalFileHeader;
 import com.reandroid.archive.io.ZipFileOutput;
 import com.reandroid.archive.io.ZipOutput;
 
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 
 class FileOutputSource extends OutputSource {
     private EntryBuffer entryBuffer;
@@ -53,18 +51,9 @@ class FileOutputSource extends OutputSource {
     void writeApk(ZipFileOutput zipFileOutput, ZipAligner zipAligner) throws IOException{
         logLargeFileWrite();
         EntryBuffer entryBuffer = this.entryBuffer;
-        FileChannel input = entryBuffer.getZipFileInput().getFileChannel();
-        input.position(entryBuffer.getOffset());
         writeLFH(zipFileOutput, zipAligner);
-        writeData(input, entryBuffer.getLength(), zipFileOutput);
+        getLocalFileHeader().setFileOffset(zipFileOutput.position());
+        zipFileOutput.write(entryBuffer.getZipFileInput(), entryBuffer.getOffset(), entryBuffer.getLength());
         writeDD(zipFileOutput);
     }
-    private void writeData(FileChannel input, long length, ZipFileOutput apkFileWriter) throws IOException{
-        long offset = apkFileWriter.position();
-        LocalFileHeader lfh = getLocalFileHeader();
-        lfh.setFileOffset(offset);
-        apkFileWriter.write(input, length);
-    }
-
-
 }
