@@ -171,30 +171,24 @@ public class BlockReader extends InputStream {
         return readFully(bytes, 0, length);
     }
     public int readFully(byte[] bytes, int start, int length) throws IOException {
+        if (start < 0 || length < 0 || start > bytes.length - length) {
+            throw new IndexOutOfBoundsException();
+        }
         if(length == 0){
             return 0;
         }
         if(mIsClosed){
             throw new IOException("Stream is closed");
         }
-        if(mPosition >= mLength){
-            throw new EOFException("Finished reading: "+mPosition);
-        }
-        if(length > bytes.length){
-            length = bytes.length;
-        }
         synchronized (mLock){
-            int actualPosition = mStart + mPosition;
-            int i;
-            for(i = 0; i < length; i++){
-                bytes[start + i] = BUFFER[actualPosition + i];
-                mPosition ++;
-                if(mPosition >= mLength){
-                    i++;
-                    break;
-                }
+            int available = mLength - mPosition;
+            if (length > available) {
+                throw new EOFException("Few bytes to read: " + available + "/" + length);
             }
-            return i;
+            int actualPosition = mStart + mPosition;
+            System.arraycopy(BUFFER, actualPosition, bytes, start, length);
+            mPosition += length;
+            return length;
         }
     }
     public int getPosition(){

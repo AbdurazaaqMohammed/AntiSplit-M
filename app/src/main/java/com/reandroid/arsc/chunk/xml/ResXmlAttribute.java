@@ -304,27 +304,38 @@ public class ResXmlAttribute extends AttributeValue implements
     }
     @Override
     public void setNameId(int resourceId) {
+        String oldName = getName();
+        int oldResourceId = getNameId();
         ResXmlIDMap xmlIDMap = getResXmlIDMap();
         if (xmlIDMap == null) {
             return;
         }
         ResXmlID xmlID = xmlIDMap.getOrCreate(resourceId);
         setNameReference(xmlID.getIndex());
+        ResXmlAttributeArray attributeArray = getParentInstance(ResXmlAttributeArray.class);
+        if (attributeArray != null) {
+            attributeArray.onAttributeNameChanged(oldName, oldResourceId, getName(), resourceId);
+        }
     }
     @Override
     public void setName(String name, int resourceId) {
-        if (ObjectsUtil.equals(name, getName()) && resourceId == getNameId()) {
+        String oldName = getName();
+        int oldResourceId = getNameId();
+        if (ObjectsUtil.equals(name, oldName) && resourceId == oldResourceId) {
             return;
         }
         unlink(mNameReference);
         unLinkNameId(getResXmlID());
         ResXmlString xmlString = getOrCreateAttributeName(name, resourceId);
-        if (xmlString == null) {
-            return;
+        if (xmlString != null) {
+            setNameReference(xmlString.getIndex());
+            mNameReference = link(OFFSET_NAME);
+            linkNameId();
         }
-        setNameReference(xmlString.getIndex());
-        mNameReference = link(OFFSET_NAME);
-        linkNameId();
+        ResXmlAttributeArray attributeArray = getParentInstance(ResXmlAttributeArray.class);
+        if (attributeArray != null) {
+            attributeArray.onAttributeNameChanged(oldName, oldResourceId, name, resourceId);
+        }
     }
     private void linkStartNameSpace() {
         unLinkStartNameSpace();
@@ -672,7 +683,7 @@ public class ResXmlAttribute extends AttributeValue implements
             return -1;
         }
         if (id1 != 0) {
-            return CompareUtil.compare(id1, id2);
+            return CompareUtil.compareUnsigned(id1, id2);
         }
         String name1 = getName();
         if (name1 == null) {
