@@ -23,7 +23,6 @@ import com.reandroid.arsc.item.StringItem;
 import com.reandroid.utils.CompareUtil;
 
 import java.util.Comparator;
-import java.util.Iterator;
 
 public class ResXmlIDList extends CountedBlockList<ResXmlID> {
 
@@ -85,10 +84,11 @@ public class ResXmlIDList extends CountedBlockList<ResXmlID> {
         return sorted;
     }
     private boolean adjustIndexes() {
-        Iterator<ResXmlID> iterator = clonedIterator();
         boolean adjusted = false;
-        while (iterator.hasNext()) {
-            ResXmlID xmlID = iterator.next();
+        // Sorted linked IDs can have gaps between their target string indices.
+        // Fill from the right so opening a gap cannot displace an earlier ID.
+        for (int i = size() - 1; i >= 0; i--) {
+            ResXmlID xmlID = get(i);
             StringItem stringItem = xmlID.getResXmlString();
             if (stringItem != null) {
                 int index = stringItem.getIndex();
