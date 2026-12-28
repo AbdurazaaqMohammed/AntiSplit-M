@@ -48,6 +48,16 @@
             app:tooltipText="@string/sort" />
     </LinearLayout>
 
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/no_search_results"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="16dp"
+        android:accessibilityLiveRegion="polite"
+        android:text="@string/no_matching_apps"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:visibility="gone" />
+
     <ListView
         android:id="@+id/list_view"
         android:layout_width="match_parent"

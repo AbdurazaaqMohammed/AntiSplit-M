@@ -7,8 +7,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
-import android.widget.Filter;
-import android.widget.Filterable;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -18,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class AppListArrayAdapter extends BaseAdapter implements Filterable {
+public class AppListArrayAdapter extends BaseAdapter {
 
     private static final int ICON_CACHE_SIZE_KB = 8 * 1024;
 
@@ -35,7 +33,7 @@ public class AppListArrayAdapter extends BaseAdapter implements Filterable {
     };
     private final List<AppInfo> allItems = new ArrayList<>();
     private final List<AppInfo> visibleItems = new ArrayList<>();
-    private AppInfoFilter filter;
+    private String query = "";
 
     public AppListArrayAdapter(Context context, List<AppInfo> appInfoList, boolean showIcon) {
         this.context = context;
@@ -46,9 +44,7 @@ public class AppListArrayAdapter extends BaseAdapter implements Filterable {
     public void setItems(List<AppInfo> appInfoList) {
         allItems.clear();
         allItems.addAll(appInfoList);
-        visibleItems.clear();
-        visibleItems.addAll(appInfoList);
-        notifyDataSetChanged();
+        filter(query);
     }
 
     @Override
@@ -104,39 +100,16 @@ public class AppListArrayAdapter extends BaseAdapter implements Filterable {
         return icon;
     }
 
-    @Override
-    public Filter getFilter() {
-        if (filter == null)
-            filter = new AppInfoFilter();
-        return filter;
-    }
-
-    @SuppressWarnings("unchecked")
-    private class AppInfoFilter extends Filter {
-        @Override
-        protected FilterResults performFiltering(CharSequence constraint) {
-            List<AppInfo> matches = new ArrayList<>();
-            if (constraint == null || constraint.length() == 0) {
-                matches.addAll(allItems);
-            } else {
-                String pattern = constraint.toString().toLowerCase(Locale.ROOT).trim();
-                for (AppInfo appInfo : allItems) {
-                    if (appInfo.name.toLowerCase(Locale.ROOT).contains(pattern)
-                            || appInfo.packageName.toLowerCase(Locale.ROOT).contains(pattern))
-                        matches.add(appInfo);
-                }
-            }
-            FilterResults results = new FilterResults();
-            results.values = matches;
-            results.count = matches.size();
-            return results;
+    // Sorting and filtering use the same UI-thread snapshot. A late filter result
+    // must not replace the new order or point a tap at another package.
+    public void filter(CharSequence constraint) {
+        query = constraint.toString().trim().toLowerCase(Locale.ROOT);
+        visibleItems.clear();
+        for (AppInfo app : allItems) {
+            if (query.isEmpty() || app.name.toLowerCase(Locale.ROOT).contains(query)
+                    || app.packageName.toLowerCase(Locale.ROOT).contains(query))
+                visibleItems.add(app);
         }
-
-        @Override
-        protected void publishResults(CharSequence constraint, FilterResults results) {
-            visibleItems.clear();
-            visibleItems.addAll((List<AppInfo>) results.values);
-            notifyDataSetChanged();
-        }
+        notifyDataSetChanged();
     }
 }

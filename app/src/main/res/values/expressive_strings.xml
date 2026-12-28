@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="no_split_apps">No split apps found</string>
+    <string name="no_split_apps_hint">Only apps installed as multiple APKs appear here. To merge downloaded files, use Choose files.</string>
+    <string name="no_matching_apps">No matching apps. Try a different name or package.</string>
     <string name="expressive_merge_title">Merge split APKs</string>
     <string name="expressive_loading">Loading…</string>
     <string name="expressive_merge_settings">Merge options</string>

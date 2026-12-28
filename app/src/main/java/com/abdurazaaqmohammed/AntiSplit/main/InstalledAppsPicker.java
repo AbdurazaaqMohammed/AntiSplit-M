@@ -96,6 +96,15 @@ public final class InstalledAppsPicker {
         if (activity.isFinishing() || activity.isDestroyed())
             return;
 
+        if (apps.isEmpty()) {
+            new MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.no_split_apps)
+                    .setMessage(R.string.no_split_apps_hint)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+            return;
+        }
+
         final AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.select_from_installed_apps)
                 .setNegativeButton(R.string.cancel, null)
@@ -103,6 +112,7 @@ public final class InstalledAppsPicker {
 
         View content = LayoutInflater.from(activity).inflate(R.layout.dialog_search, null);
         ListView listView = content.findViewById(R.id.list_view);
+        listView.setEmptyView(content.findViewById(R.id.no_search_results));
         final AppListArrayAdapter adapter =
                 new AppListArrayAdapter(activity, apps, true);
         listView.setAdapter(adapter);
@@ -120,7 +130,7 @@ public final class InstalledAppsPicker {
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                adapter.getFilter().filter(s);
+                adapter.filter(s);
             }
 
             @Override
