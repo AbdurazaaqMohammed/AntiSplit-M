@@ -81,7 +81,8 @@ public class MainActivity extends AppCompatActivity {
     private View saveButton;
 
     private final ArrayDeque<MergeController.MergedApk> saveQueue = new ArrayDeque<>();
-    private boolean saving;
+    private final ArrayDeque<MergeController.MergedApk> failedSaves = new ArrayDeque<>();
+    private MergeController.MergedApk activeSave;
     private File pendingSaveFile;
     private MergeController.MergedApk lastMergedApk;
     private boolean receiverRegistered;
@@ -166,10 +167,11 @@ public class MainActivity extends AppCompatActivity {
         cancelButton.setOnClickListener(v -> restartApp());
         copyButton.setOnClickListener(v -> errors.copyLog());
         saveButton.setOnClickListener(v -> {
-            if (lastMergedApk == null)
+            if (activeSave != null)
                 return;
-            saveQueue.add(lastMergedApk);
-            saveNextApk();
+            MergeController.MergedApk retry = failedSaves.peek();
+            if (retry != null || lastMergedApk != null)
+                startSave(retry != null ? retry : lastMergedApk, true);
         });
     }
 
@@ -257,7 +259,7 @@ public class MainActivity extends AppCompatActivity {
             decodeButton.setEnabled(false);
             fromAppsButton.setEnabled(false);
             installButton.setVisibility(View.GONE);
-            saveButton.setVisibility(View.GONE);
+            saveButton.setVisibility(failedSaves.isEmpty() ? View.GONE : View.VISIBLE);
             setProgressVisible(true);
             cancelButton.setVisibility(View.VISIBLE);
             copyButton.setVisibility(View.VISIBLE);
@@ -276,7 +278,7 @@ public class MainActivity extends AppCompatActivity {
                 installButton.setVisibility(View.GONE);
             }
             lastMergedApk = mergedApk;
-            saveButton.setVisibility(settings.saveMode == AppSettings.SAVE_ASK
+            saveButton.setVisibility(!failedSaves.isEmpty() || settings.saveMode == AppSettings.SAVE_ASK
                     ? View.VISIBLE : View.GONE);
             saveQueue.add(mergedApk);
             saveNextApk();
@@ -298,39 +300,52 @@ public class MainActivity extends AppCompatActivity {
     };
 
     private void saveNextApk() {
-        if (saving)
-            return;
-        MergeController.MergedApk mergedApk = saveQueue.poll();
-        if (mergedApk == null)
-            return;
-        saving = true;
+        if (activeSave == null && !saveQueue.isEmpty())
+            startSave(saveQueue.remove(), false);
+    }
+
+    private void startSave(MergeController.MergedApk apk, boolean chooseLocation) {
+        activeSave = apk;
         try {
-            saveMergedApk(mergedApk);
+            if (chooseLocation)
+                askForDestination(apk);
+            else
+                saveMergedApk(apk);
         } catch (RuntimeException e) {
-            saving = false;
-            errors.showSaveError(e);
-            saveNextApk();
+            onSaveFailed(e);
         }
     }
 
+    private void onSaveFailed(Throwable error) {
+        // A later batch result may already have replaced lastMergedApk.
+        if (!failedSaves.contains(activeSave))
+            failedSaves.add(activeSave);
+        saveButton.setVisibility(View.VISIBLE);
+        errors.showSaveError(error);
+        finishSave();
+    }
+
     private void finishSave() {
-        saving = false;
+        activeSave = null;
         saveNextApk();
     }
 
     private void saveMergedApk(MergeController.MergedApk mergedApk) {
         boolean askWhereToSave = settings.saveMode == AppSettings.SAVE_ASK
                 || !FileUtils.hasStoragePermission(this);
-        if (askWhereToSave) {
-            Toast.makeText(this, R.string.merged, Toast.LENGTH_LONG).show();
-            pendingSaveFile = mergedApk.file;
-            if (!launchCreateDocument(mergedApk.outputName)) {
-                pendingSaveFile = null;
-                saveToOutputFolder(mergedApk.file, mergedApk.outputName);
-            }
-            return;
+        if (askWhereToSave)
+            askForDestination(mergedApk);
+        else
+            saveToConfiguredFolder(mergedApk);
+    }
+
+    private void askForDestination(MergeController.MergedApk mergedApk) {
+        Toast.makeText(this, R.string.merged, Toast.LENGTH_LONG).show();
+        pendingSaveFile = mergedApk.file;
+        if (!launchCreateDocument(mergedApk.outputName)) {
+            pendingSaveFile = null;
+            saveToOutputFolder(mergedApk.file, mergedApk.outputName);
         }
-        saveToConfiguredFolder(mergedApk);
     }
 
     private boolean launchCreateDocument(String outputName) {
@@ -358,10 +373,7 @@ public class MainActivity extends AppCompatActivity {
             writeMergedFile(mergedApk.file, mergedApk.outputName, directory);
         }, handler,
                 this::onSaveSucceeded,
-                error -> {
-                    errors.showSaveError(error);
-                    finishSave();
-                });
+                this::onSaveFailed);
     }
 
     private void saveToOutputFolder(final File mergedFile, final String outputName) {
@@ -369,38 +381,46 @@ public class MainActivity extends AppCompatActivity {
                         new File(settings.outputFolder)),
                 handler,
                 this::onSaveSucceeded,
-                error -> {
-                    errors.showSaveError(error);
-                    finishSave();
-                });
+                this::onSaveFailed);
     }
 
     private void writeMergedFile(File mergedFile, String outputName, File directory)
             throws Exception {
-        File target = FileUtils.getUnusedFile(new File(directory, outputName));
-        logger.logMessage(rss.getString(R.string.output) + target);
-        FileUtils.copyFile(mergedFile, target);
+        if (!directory.isDirectory() && !directory.mkdirs())
+            throw new java.io.IOException("Cannot create output folder");
+        File temp = File.createTempFile("antisplit_", ".part", directory);
+        try {
+            FileUtils.copyFile(mergedFile, temp);
+            File target = FileUtils.getUnusedFile(new File(directory, outputName));
+            if (!target.createNewFile())
+                throw new java.io.IOException("Output already exists");
+            if (!temp.renameTo(target)) {
+                target.delete();
+                throw new java.io.IOException("Cannot publish output APK");
+            }
+            logger.logMessage(rss.getString(R.string.output) + target);
+        } finally {
+            temp.delete();
+        }
         logger.logMessage(R.string.success_saved);
     }
 
     private void onSaveSucceeded() {
+        failedSaves.remove(activeSave);
         Toast.makeText(this, R.string.success_saved, Toast.LENGTH_SHORT).show();
         finishSave();
     }
 
     private void writeToUri(final File mergedFile, final Uri destination) {
         BackgroundTask.submit(() -> {
-            try (java.io.OutputStream output = getContentResolver().openOutputStream(destination)) {
+            try (java.io.OutputStream output = getContentResolver().openOutputStream(destination, "wt")) {
                 if (output == null)
                     throw new java.io.IOException("Unable to open " + destination);
                 FileUtils.copyFile(mergedFile, output);
             }
         }, handler,
                 this::onSaveSucceeded,
-                error -> {
-                    errors.showSaveError(error);
-                    finishSave();
-                });
+                this::onSaveFailed);
     }
 
     @Override
