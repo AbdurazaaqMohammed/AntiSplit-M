@@ -267,7 +267,7 @@ public class StringItem extends StringBlock implements JSONConvert<JSONObject>, 
         }
     }
     private String decodeString(byte[] encodedBytes, boolean isUtf8) {
-        if (isNullBytes(encodedBytes)) {
+        if (encodedBytes == null || encodedBytes.length < 2) {
             if (encodedBytes == null || encodedBytes.length == 0) {
                 return null;
             }
@@ -281,9 +281,9 @@ public class StringItem extends StringBlock implements JSONConvert<JSONObject>, 
         }
         CharsetDecoder charsetDecoder;
         if (isUtf8) {
-            charsetDecoder = UTF8_DECODER;
+            charsetDecoder = StandardCharsets.UTF_8.newDecoder();
         } else {
-            charsetDecoder = UTF16LE_DECODER;
+            charsetDecoder = StandardCharsets.UTF_16LE.newDecoder();
         }
         try {
             ByteBuffer buffer = ByteBuffer.wrap(encodedBytes, offLen[0], offLen[1]);
@@ -298,7 +298,7 @@ public class StringItem extends StringBlock implements JSONConvert<JSONObject>, 
     private String tryThreeByteDecoder(byte[] bytes, int offset, int length) {
         try {
             ByteBuffer byteBuffer = ByteBuffer.wrap(bytes, offset, length);
-            CharBuffer charBuffer = DECODER_3B.decode(byteBuffer);
+            CharBuffer charBuffer = new ThreeByteCharsetDecoder().decode(byteBuffer);
             return charBuffer.toString();
         } catch (CharacterCodingException e) {
             return new String(bytes, offset, length, StandardCharsets.UTF_8);
@@ -546,15 +546,11 @@ public class StringItem extends StringBlock implements JSONConvert<JSONObject>, 
         strLen = strLen / 2;
         if ((strLen & 0xffff8000) != 0) {
             lenBytes = new byte[4];
-            int low = strLen & 0xff;
-            int high = (strLen - low) & 0xff00;
-            int rem = strLen - low - high;
-            lenBytes[3] = (byte) (high >> 8);
-            lenBytes[2] = (byte) low;
-            low = rem & 0xff;
-            high = (rem & 0xff00) >> 8;
-            lenBytes[1] = (byte) (high | 0x80);
-            lenBytes[0] = (byte) low;
+            int high = 0x8000 | (strLen >>> 16);
+            lenBytes[0] = (byte) high;
+            lenBytes[1] = (byte) (high >>> 8);
+            lenBytes[2] = (byte) strLen;
+            lenBytes[3] = (byte) (strLen >>> 8);
         } else {
             lenBytes = new ShortItem((short) strLen).getBytesInternal();
         }
@@ -593,9 +589,6 @@ public class StringItem extends StringBlock implements JSONConvert<JSONObject>, 
         }
         return result;
     }
-
-    private static final CharsetDecoder UTF16LE_DECODER = StandardCharsets.UTF_16LE.newDecoder();
-    private static final CharsetDecoder DECODER_3B = ThreeByteCharsetDecoder.INSTANCE;
 
     public static final String NAME_string = ObjectsUtil.of("string");
     public static final String NAME_style = ObjectsUtil.of("style");

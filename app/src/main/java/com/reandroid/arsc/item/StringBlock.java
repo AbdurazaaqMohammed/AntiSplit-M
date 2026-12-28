@@ -17,9 +17,6 @@ package com.reandroid.arsc.item;
 
 import com.reandroid.utils.StringsUtil;
 
-import java.nio.charset.CharsetDecoder;
-import java.nio.charset.StandardCharsets;
-
 public abstract class StringBlock extends BlockItem implements StringReference {
 
     private String mCache;
@@ -74,5 +71,4 @@ public abstract class StringBlock extends BlockItem implements StringReference {
         return get();
     }
 
-    public static final CharsetDecoder UTF8_DECODER = StandardCharsets.UTF_8.newDecoder();
 }

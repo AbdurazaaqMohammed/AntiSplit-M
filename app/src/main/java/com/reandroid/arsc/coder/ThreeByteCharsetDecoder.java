@@ -23,7 +23,6 @@ import java.nio.charset.CoderResult;
 import java.nio.charset.StandardCharsets;
 
 public class ThreeByteCharsetDecoder extends CharsetDecoder {
-    public static final ThreeByteCharsetDecoder INSTANCE = new ThreeByteCharsetDecoder();
     public ThreeByteCharsetDecoder() {
         super(StandardCharsets.UTF_8, 1.0F, 1.0F);
     }
