@@ -53,6 +53,17 @@ public final class SettingsSheet {
         ScrollView content = (ScrollView) activity.getLayoutInflater()
                 .inflate(R.layout.settings_dialog, null);
 
+        // Resolve shape colors here: drawable theme attributes require API 21.
+        int surface = MaterialColors.getColor(content,
+                com.google.android.material.R.attr.colorSurfaceContainer);
+        int[] settingIds = { R.id.logToggle, R.id.showDialogToggle,
+                R.id.selectSplitsForDeviceToggle, R.id.signToggle,
+                R.id.forceToggle, R.id.updateToggle };
+        for (int id : settingIds) {
+            View row = content.findViewById(id);
+            ((GradientDrawable) row.getBackground().mutate()).setColor(surface);
+        }
+
         setupTheme(content);
         setupSuffix(content);
         setupSwitches(content);

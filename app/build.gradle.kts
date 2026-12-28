@@ -17,6 +17,7 @@ android {
         versionCode = 62
         versionName = "2.3.4"
         multiDexEnabled = true
+        vectorDrawables.useSupportLibrary = true
     }
 
     buildTypes {

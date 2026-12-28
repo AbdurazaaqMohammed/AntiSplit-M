@@ -4,9 +4,9 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:paddingStart="24dp"
+    android:paddingStart="16dp"
     android:paddingTop="8dp"
-    android:paddingEnd="24dp">
+    android:paddingEnd="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -21,6 +21,10 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:hint="@string/search"
+            app:boxCornerRadiusTopStart="28dp"
+            app:boxCornerRadiusTopEnd="28dp"
+            app:boxCornerRadiusBottomStart="28dp"
+            app:boxCornerRadiusBottomEnd="28dp"
             app:endIconMode="clear_text"
             app:startIconDrawable="@drawable/ic_search">
 
@@ -52,7 +56,7 @@
         android:layout_weight="1"
         android:clipToPadding="false"
         android:divider="?attr/colorOutlineVariant"
-        android:dividerHeight="1dp"
+        android:dividerHeight="0dp"
         android:paddingBottom="8dp"
         android:scrollbars="vertical" />
 </LinearLayout>

@@ -45,5 +45,13 @@ public final class DialogStyler {
                 ? (int) (metrics.heightPixels * HEIGHT_FRACTION)
                 : ViewGroup.LayoutParams.WRAP_CONTENT;
         window.setLayout(width, height);
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setDimAmount(0.42f);
+        if (dialog.getListView() != null) {
+            dialog.getListView().setDividerHeight(0);
+            dialog.getListView().setClipToPadding(false);
+            int padding = (int) (8 * metrics.density);
+            dialog.getListView().setPadding(0, padding, 0, padding);
+        }
     }
 }

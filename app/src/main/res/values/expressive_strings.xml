@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="expressive_merge_title">Merge split APKs</string>
+    <string name="expressive_activity">Activity</string>
+    <string name="expressive_merge_settings">Merge options</string>
+    <string name="expressive_output_settings">Output</string>
+</resources>

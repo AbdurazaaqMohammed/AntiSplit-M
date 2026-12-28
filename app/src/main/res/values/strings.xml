@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name" translatable="false">AntiSplit M</string>
-    <string name="merge">Select split APK file to merge (APKS;APKM;XAPK)</string>
+    <string name="merge">Choose an APKS, APKM, or XAPK archive, or select the base APK and its splits together.</string>
     <string name="success_saved">File saved successfully</string>
     <string name="enable_logs">Enable logs</string>
     <string name="ask">Ask each time</string>
@@ -45,7 +45,7 @@
     <string name="copy_log">Copy log</string>
     <string name="pause">Pause button</string>
     <string name="copied_log">Copied log</string>
-    <string name="select_from_installed_apps">Select from Installed Apps</string>
+    <string name="select_from_installed_apps">Choose an installed app</string>
     <string name="app_icon_list_label">App icon</string>
     <string name="install">Install</string>
     <string name="black_theme">Black theme</string>
@@ -63,7 +63,7 @@
     <string name="check_file_valid">"Please check that file selected is a valid ZIP/split APK (Try opening in file manager or installing it). If you have it installed but still getting error please try the feature "</string> <!-- select_from_installed_apps -->
     <string name="select_compression_level">Select compression level</string><!-- lower = faster, higher = smaller file -->
     <string name="default_c">Default</string>
-    <string name="merge_action">Select split APK</string>
+    <string name="merge_action">Choose files</string>
     <string name="theme">Theme</string>
     <string name="search">Search apps</string>
     <string name="sort">Sort</string>

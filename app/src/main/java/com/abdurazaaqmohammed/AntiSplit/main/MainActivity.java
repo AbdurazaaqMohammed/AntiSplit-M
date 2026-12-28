@@ -129,6 +129,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void bindViews() {
+        View badge = findViewById(R.id.mergeBadge);
+        ((android.graphics.drawable.GradientDrawable) badge.getBackground().mutate()).setColor(
+                MaterialColors.getColor(badge,
+                        com.google.android.material.R.attr.colorTertiaryContainer));
         decodeButton = findViewById(R.id.decodeButton);
         fromAppsButton = findViewById(R.id.fromAppsButton);
         progressIndicator = findViewById(R.id.progressIndicator);
@@ -263,7 +267,7 @@ public class MainActivity extends AppCompatActivity {
             setProgressVisible(true);
             cancelButton.setVisibility(View.VISIBLE);
             copyButton.setVisibility(View.VISIBLE);
-            floatingButtons.setAlpha(0.5f);
+            floatingButtons.setAlpha(1f);
         }
 
         @Override
