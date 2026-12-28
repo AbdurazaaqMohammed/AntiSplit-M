@@ -184,7 +184,11 @@ public class MainActivity extends AppCompatActivity {
         else
             fromAppsButton.setVisibility(View.GONE);
 
-        cancelButton.setOnClickListener(v -> restartApp());
+        cancelButton.setOnClickListener(v -> {
+            cancelButton.setEnabled(false);
+            showStatus(R.string.merge_cancelling, true, false);
+            merger.cancel();
+        });
         copyButton.setOnClickListener(v -> errors.copyLog());
         saveButton.setOnClickListener(v -> {
             if (activeSave != null)
@@ -283,6 +287,7 @@ public class MainActivity extends AppCompatActivity {
             installButton.setVisibility(View.GONE);
             saveButton.setVisibility(failedSaves.isEmpty() ? View.GONE : View.VISIBLE);
             showStatus(R.string.expressive_working, true, false);
+            cancelButton.setEnabled(true);
             cancelButton.setVisibility(View.VISIBLE);
             copyButton.setVisibility(View.VISIBLE);
             floatingButtons.setAlpha(1f);
@@ -314,8 +319,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @Override
-        public void onBatchFinished() {
-            showStatus(mergeHadErrors ? R.string.expressive_finished_errors
+        public void onBatchFinished(boolean cancelled) {
+            showStatus(cancelled ? R.string.merge_cancelled
+                    : mergeHadErrors ? R.string.expressive_finished_errors
                     : producedApk ? R.string.expressive_finished : R.string.expressive_ready,
                     false, mergeHadErrors);
             decodeButton.setEnabled(true);
@@ -566,6 +572,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (merger != null) merger.cancel();
         if (deviceSpecs != null)
             BackgroundTask.submit(deviceSpecs::release);
         super.onDestroy();
@@ -599,20 +606,6 @@ public class MainActivity extends AppCompatActivity {
                 InstallUtil.installApk(MainActivity.this, uri);
         }
     };
-
-    private void restartApp() {
-        try {
-            Intent launchIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
-            if (launchIntent == null || launchIntent.getComponent() == null) {
-                recreate();
-                return;
-            }
-            startActivity(Intent.makeRestartActivityTask(launchIntent.getComponent()));
-            Runtime.getRuntime().exit(0);
-        } catch (Exception e) {
-            recreate();
-        }
-    }
 
     private void applyWindowInsets() {
         View root = findViewById(R.id.main);

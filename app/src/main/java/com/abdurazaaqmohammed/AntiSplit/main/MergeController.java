@@ -30,7 +30,7 @@ public final class MergeController {
 
         void onMergeFailed(Throwable error);
 
-        void onBatchFinished();
+        void onBatchFinished(boolean cancelled);
     }
 
     public static final class MergedApk {
@@ -61,7 +61,9 @@ public final class MergeController {
     private final Handler handler;
     private final Listener listener;
 
-    private volatile boolean running;
+    private boolean running;
+    private volatile boolean cancelled;
+    private Thread worker;
     private File activeDirectory;
 
     public MergeController(Activity activity, AppSettings settings,
@@ -76,8 +78,18 @@ public final class MergeController {
         this.listener = listener;
     }
 
-    public boolean isRunning() {
-        return running;
+    // The executor is shared with saves. Never interrupt it after this job returns.
+    public synchronized void cancel() {
+        if (!running) return;
+        cancelled = true;
+        if (worker != null) worker.interrupt();
+    }
+
+    private void finish(Throwable error) {
+        running = false;
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        if (!cancelled && error != null) listener.onMergeFailed(error);
+        listener.onBatchFinished(cancelled);
     }
 
     public void mergeArchive(Uri archive, List<String> excludedSplits) {
@@ -107,33 +119,39 @@ public final class MergeController {
             final List<String> excludedSplits, final String packageName) {
         if (running)
             return;
+        cancelled = false;
         running = true;
         handler.post(listener::onMergeStarted);
 
         BackgroundTask.submit(
                 () -> runBatch(mode, sources, excludedSplits, packageName),
                 handler,
-                listener::onBatchFinished,
-                error -> {
-                    listener.onMergeFailed(error);
-                    listener.onBatchFinished();
-                });
+                () -> finish(null), this::finish);
     }
 
     private void runBatch(Mode mode, List<Uri> sources, List<String> excludedSplits,
             String packageName) throws Exception {
+        synchronized (this) {
+            worker = Thread.currentThread();
+        }
         try {
+            if (cancelled) return;
             if (mode == Mode.INSTALLED)
                 mergeInstalledAppInternal(packageName);
             else if (mode == Mode.APK_FILES && allApks(sources))
                 mergeApkFilesInternal(sources);
             else
                 for (Uri archive : sources) {
+                    if (cancelled) return;
                     mergeArchiveInternal(archive, excludedSplits);
                 }
         } finally {
+            synchronized (this) {
+                worker = null;
+                Thread.interrupted(); // Do not propagate cancellation to the next queued task.
+            }
+            deviceSpecs.release();
             cleanWorkingDirectory(null);
-            running = false;
         }
     }
 
@@ -237,7 +255,15 @@ public final class MergeController {
     }
 
     private void postMerged(final MergedApk apk) {
+        if (cancelled) return;
         cleanWorkingDirectory(apk.file);
-        handler.post(() -> listener.onMerged(apk));
+        handler.post(() -> {
+            if (cancelled || activity.isFinishing() || activity.isDestroyed()) {
+                apk.file.delete();
+                apk.file.getParentFile().delete();
+            } else {
+                listener.onMerged(apk);
+            }
+        });
     }
 }

@@ -61,8 +61,11 @@ public class FileUtils {
     public static void copyFile(InputStream is, OutputStream os) throws IOException {
         byte[] buffer = new byte[COPY_BUFFER_SIZE];
         int length;
-        while ((length = is.read(buffer)) != -1)
+        while ((length = is.read(buffer)) != -1) {
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+            if (length == 0) throw new IOException("Input made no progress");
             os.write(buffer, 0, length);
+        }
         os.flush();
     }
 

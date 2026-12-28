@@ -28,6 +28,7 @@ public final class SplitArchiveTest {
             run("nested, uppercase, stored/deflated, same leaf, safe paths", SplitArchiveTest::entries);
             run("exact-path exclusions", SplitArchiveTest::exclusions);
             run("all excluded", SplitArchiveTest::allExcluded);
+            run("cancel removes incomplete module", SplitArchiveTest::cancelled);
             run("malformed stored CRC", () -> malformedCrc(ZipEntry.STORED));
             run("malformed deflated CRC", () -> malformedCrc(ZipEntry.DEFLATED));
             run("standalone APK", SplitArchiveTest::standalone);
@@ -93,6 +94,25 @@ public final class SplitArchiveTest {
                     () -> archive.extract(output.toFile(), archive.names()));
         }
         checkFiles(output);
+    }
+
+    private static void cancelled() throws Exception {
+        Path zip = exclusionsArchive("cancel.zip");
+        Path output = output("cancel-out");
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            Thread.currentThread().interrupt();
+            try {
+                archive.extract(output.toFile(), null);
+                throw new AssertionError("ignored interruption");
+            } catch (java.io.InterruptedIOException expected) {
+                check(Thread.currentThread().isInterrupted(), "lost cancellation signal");
+            } finally {
+                Thread.interrupted();
+            }
+            checkFiles(output);
+            archive.extract(output.toFile(), null);
+            checkFiles(output, 11, 23, 37);
+        }
     }
 
     private static void malformedCrc(int method) throws Exception {

@@ -80,6 +80,7 @@ public class ApkBundle implements Closeable {
         }
         ApkSignatureBlock signatureBlock = null;
         for(ApkModule module:moduleList){
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
             ApkSignatureBlock asb = module.getApkSignatureBlock();
             if(module==base){
                 if(asb != null){
@@ -180,6 +181,7 @@ public class ApkBundle implements Closeable {
         }
         logMessage("Found apk files: "+apkList.size());
         for(File file:apkList){
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
             logVerbose("Loading: "+file.getName());
             String name = ApkUtil.toModuleName(file);
             ApkModule module = ApkModule.loadApkFile(file, name);

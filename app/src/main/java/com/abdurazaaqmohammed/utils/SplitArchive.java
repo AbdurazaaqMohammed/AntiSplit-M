@@ -80,6 +80,8 @@ public final class SplitArchive implements Closeable {
                      FileOutputStream out = new FileOutputStream(target)) {
                     int n;
                     while ((n = in.read(buffer)) != -1) {
+                        if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+                        if (n == 0) throw new ZipException("APK input made no progress");
                         size += n;
                         if (size > entry.getSize())
                             throw new ZipException("APK exceeds declared size");

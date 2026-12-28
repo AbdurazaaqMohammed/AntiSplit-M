@@ -105,6 +105,7 @@ public class Merger {
         }
 
         File mergedApk = mergeAndSanitize(bundle, force);
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         return sign ? sign(mergedApk) : mergedApk;
     }
 
@@ -213,6 +214,7 @@ public class Merger {
                 logger.logMessage("Unable to delete unsigned APK");
             return signedApk;
         } catch (Exception e) {
+            if (Thread.currentThread().isInterrupted()) return null;
             logger.logMessage(R.string.sign_failed);
             activity.runOnUiThread(() -> android.widget.Toast.makeText(activity,
                     R.string.sign_failed, android.widget.Toast.LENGTH_LONG).show());
