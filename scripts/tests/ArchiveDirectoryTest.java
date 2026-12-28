@@ -27,6 +27,21 @@ public final class ArchiveDirectoryTest {
         }
         byte[] bytes = data.toByteArray();
         int end = bytes.length - 34 - 22;
+        // APPNOTE 4.3.9: the four-byte descriptor signature is optional.
+        java.nio.ByteBuffer header = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        int central = header.getInt(end + 16);
+        byte[] unsigned = new byte[bytes.length - 4];
+        System.arraycopy(bytes, 0, unsigned, 0, central - 16);
+        System.arraycopy(bytes, central - 12, unsigned, central - 16, bytes.length - central + 12);
+        java.nio.ByteBuffer.wrap(unsigned).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .putInt(end - 4 + 16, central - 4);
+        try (ArchiveBytes zip = new ArchiveBytes(unsigned)) {
+            ArchiveEntry entry = zip.getFiles().next();
+            if (entry.getSize() != 1 || entry.getCompressedSize() != 3
+                    || entry.getCrc() != (header.getInt(central + 16) & 0xffffffffL))
+                throw new AssertionError("Descriptor without signature corrupted entry metadata");
+        }
+        System.out.println("PASS data descriptor without signature");
         try (ArchiveBytes zip = new ArchiveBytes(bytes)) {
             if (zip.size() != 1) throw new AssertionError("Comment mistaken for end record");
         }

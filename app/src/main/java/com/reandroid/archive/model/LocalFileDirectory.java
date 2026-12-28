@@ -49,7 +49,9 @@ public class LocalFileDirectory {
         for(CentralEntryHeader ceh : centralFileDirectory.getHeaderList()){
             offset = ceh.getLocalRelativeOffset();
             inputStream.reset();
-            offset = inputStream.skip(offset);
+            if (offset < 0 || offset >= centralFileDirectory.getEndRecord().getOffsetOfCentralDirectory()
+                    || inputStream.skip(offset) != offset)
+                throw new java.util.zip.ZipException("Invalid APK local header offset");
             LocalFileHeader lfh = LocalFileHeader.read(inputStream);
             if(lfh == null){
                 throw new ArchiveException("Error reading LFH at "
@@ -62,16 +64,16 @@ public class LocalFileDirectory {
 
             long remaining = centralFileDirectory.getEndRecord().getOffsetOfCentralDirectory() - offset;
             if (lfh.getDataSize() < 0 || lfh.getDataSize() > remaining
-                    || inputStream.skip(lfh.getDataSize()) != lfh.getDataSize())
+                    || ceh.getDataSize() < 0 || ceh.getDataSize() > remaining)
                 throw new java.util.zip.ZipException("APK entry exceeds data region");
 
-            lfh.updateDataDescriptor();
-            DataDescriptor dataDescriptor = lfh.getDataDescriptor();
-            if(dataDescriptor != null) {
-                int read = dataDescriptor.readBytes(inputStream);
-                if(read != dataDescriptor.countBytes()) {
-                    lfh.setHasDataDescriptor(false);
-                }
+            // The descriptor signature is optional. Reading a fixed 16 bytes
+            // can consume the next header. Rebuild from the directory instead.
+            if (lfh.hasDataDescriptor()) {
+                lfh.setCrc(ceh.getCrc());
+                lfh.setSize(ceh.getSize());
+                lfh.setCompressedSize(ceh.getCompressedSize());
+                lfh.updateDataDescriptor();
             }
             lfh.setIndex(index);
 
