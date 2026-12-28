@@ -143,6 +143,20 @@ public class MainActivity extends AppCompatActivity {
         copyButton = findViewById(R.id.copyButton);
         installButton = findViewById(R.id.installButton);
         saveButton = findViewById(R.id.saveButton);
+        android.widget.TextView log = findViewById(R.id.logField);
+        log.setVisibility(log.length() == 0 ? View.GONE : View.VISIBLE);
+        log.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                log.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable text) { }
+        });
     }
 
     private void setupToolbar() {

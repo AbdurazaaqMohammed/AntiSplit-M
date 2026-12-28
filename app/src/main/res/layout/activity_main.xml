@@ -74,7 +74,7 @@
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="?attr/colorOnPrimaryContainer" />
 
-                    <com.google.android.material.button.MaterialButton
+                    <com.abdurazaaqmohammed.AntiSplit.main.ExpressiveButton
                         android:id="@+id/decodeButton"
                         style="@style/Widget.AntiSplit.PrimaryAction"
                         android:layout_width="match_parent"
@@ -84,7 +84,7 @@
                         app:icon="@drawable/ic_folder_open"
                         android:text="@string/merge_action" />
 
-                    <com.google.android.material.button.MaterialButton
+                    <com.abdurazaaqmohammed.AntiSplit.main.ExpressiveButton
                         android:id="@+id/fromAppsButton"
                         style="@style/Widget.AntiSplit.SecondaryAction"
                         android:layout_width="match_parent"
@@ -129,7 +129,6 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:layout_marginBottom="16dp"
                         android:text="@string/expressive_waiting"
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="?attr/colorOnSurfaceVariant" />
@@ -163,13 +162,14 @@
                         android:minHeight="0dp"
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textIsSelectable="true" />
+                        android:textIsSelectable="true"
+                        android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <LinearLayout
+    <com.abdurazaaqmohammed.AntiSplit.main.ActionBarLayout
         android:id="@+id/fabs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -230,5 +230,5 @@
             android:visibility="gone"
             app:icon="@drawable/ic_close"
             app:iconTint="?attr/colorError" />
-    </LinearLayout>
+    </com.abdurazaaqmohammed.AntiSplit.main.ActionBarLayout>
 </LinearLayout>
