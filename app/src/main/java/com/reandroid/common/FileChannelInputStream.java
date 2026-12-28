@@ -199,6 +199,16 @@ public class FileChannelInputStream extends InputStream {
         return fileChannel;
     }
 
+    /** Check the actual file before using a ZIP slice length as an array size. */
+    public int checkedRemaining() throws IOException {
+        long remaining = totalLength - position;
+        if (remaining > fileChannel.size() - startOffset - position)
+            throw new EOFException("Truncated archive slice");
+        if (remaining > Integer.MAX_VALUE - 8)
+            throw new IOException("Resource block too large");
+        return (int) remaining;
+    }
+
     public void setAutoClosable(boolean autoClosable) {
         this.mAutoClosable = autoClosable;
     }

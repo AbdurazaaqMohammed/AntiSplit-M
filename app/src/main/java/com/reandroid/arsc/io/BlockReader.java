@@ -18,6 +18,7 @@ package com.reandroid.arsc.io;
 import com.reandroid.arsc.header.InfoHeader;
 import com.reandroid.arsc.header.SpecHeader;
 import com.reandroid.arsc.header.TypeHeader;
+import com.reandroid.common.FileChannelInputStream;
 
 import java.io.*;
 
@@ -270,12 +271,16 @@ public class BlockReader extends InputStream {
 
 
     private static byte[] loadBuffer(File file) throws IOException {
-        FileInputStream in=new FileInputStream(file);
-        byte[] result = loadBuffer(in);
-        in.close();
-        return result;
+        try (FileChannelInputStream in = new FileChannelInputStream(file)) {
+            return loadBuffer(in);
+        }
     }
     private static byte[] loadBuffer(InputStream in) throws IOException {
+        // Stored resources.arsc has an exact, file-backed length. Do not grow
+        // and duplicate the entire table, or trust available() on inflaters.
+        if (in instanceof FileChannelInputStream) {
+            return loadBuffer(in, ((FileChannelInputStream) in).checkedRemaining());
+        }
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         byte[] buff=new byte[40960];
         int len;
@@ -293,11 +298,7 @@ public class BlockReader extends InputStream {
         if(length==0){
             return buff;
         }
-        int readLength = in.read(buff, 0, length);
-        if(readLength < length){
-            throw new IOException("Read length is less than expected: length="
-                    +length+", read="+readLength);
-        }
+        new DataInputStream(in).readFully(buff);
         return buff;
     }
     public static InfoHeader readHeaderBlock(File file) throws IOException{
