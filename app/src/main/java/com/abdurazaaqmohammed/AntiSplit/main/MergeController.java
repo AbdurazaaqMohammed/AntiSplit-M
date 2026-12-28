@@ -1,8 +1,10 @@
 package com.abdurazaaqmohammed.AntiSplit.main;
 
 import android.app.Activity;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.text.TextUtils;
 
@@ -11,6 +13,7 @@ import com.abdurazaaqmohammed.utils.UriNames;
 import com.abdurazaaqmohammed.utils.DeviceSpecsUtil;
 import com.reandroid.Merger;
 import com.reandroid.apk.ApkBundle;
+import com.reandroid.apk.ApkModule;
 
 import java.io.File;
 import java.io.IOException;
@@ -175,14 +178,21 @@ public final class MergeController {
             throw new IOException("No package selected");
 
         PackageInfo info = activity.getPackageManager().getPackageInfo(packageName, 0);
-        File sourceDirectory = new File(info.applicationInfo.sourceDir).getParentFile();
-        if (sourceDirectory == null)
-            throw new IOException("Unable to locate installed package files");
+        ApplicationInfo app = info.applicationInfo;
+        if (Build.VERSION.SDK_INT < 21 || app == null || app.sourceDir == null
+                || app.splitSourceDirs == null || app.splitSourceDirs.length == 0)
+            throw new java.io.FileNotFoundException("Installed splits unavailable");
 
         Merger merger = new Merger(newWorkingDirectory(), deviceSpecs, activity,
                 activity.getResources(), logger, settings.compressionLevel);
         try (ApkBundle bundle = new ApkBundle(settings.compressionLevel)) {
-            bundle.loadApkDirectory(sourceDirectory);
+            // PackageManager can grant read access to the APKs without allowing
+            // directory listing. Only include files belonging to this install.
+            bundle.addModule(ApkModule.loadApkFile(new File(app.sourceDir), "base"));
+            for (int i = 0; i < app.splitSourceDirs.length; i++) {
+                File split = new File(app.splitSourceDirs[i]);
+                bundle.addModule(ApkModule.loadApkFile(split, "split_" + i));
+            }
             File merged = merger.run(bundle, settings.signApk, settings.force);
             if (merged == null)
                 return;
