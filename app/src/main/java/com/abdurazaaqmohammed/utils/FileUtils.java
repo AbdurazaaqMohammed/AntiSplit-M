@@ -125,19 +125,18 @@ public class FileUtils {
         return Environment.getExternalStorageDirectory();
     }
 
-    public static void removeEmptyOutputFolder(Context context) {
-        if (doesNotHaveStoragePerm(context))
+    public static void cleanOldJobs(File cache) {
+        File[] files = cache.listFiles();
+        if (files == null)
             return;
-        File folder = new File(Environment.getExternalStorageDirectory(), "AntiSplit-M");
-        File[] children = folder.listFiles();
-        if (children == null)
-            return;
-        for (File child : children) {
-            if (child.isFile() && child.length() == 0)
-                child.delete();
+        long cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
+        for (File file : files) {
+            if (file.lastModified() >= cutoff)
+                continue;
+            if (file.isDirectory() && file.getName().startsWith("merge_"))
+                com.reandroid.utils.io.FileUtil.deleteDirectory(file);
+            else if (file.isFile() && file.getName().startsWith("splits_"))
+                file.delete();
         }
-        File[] remaining = folder.listFiles();
-        if (remaining == null || remaining.length == 0)
-            folder.delete();
     }
 }

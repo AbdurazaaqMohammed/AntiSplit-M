@@ -7,8 +7,8 @@ import android.os.Handler;
 import android.text.TextUtils;
 
 import com.abdurazaaqmohammed.utils.BackgroundTask;
-import com.abdurazaaqmohammed.utils.DeviceSpecsUtil;
 import com.abdurazaaqmohammed.utils.UriNames;
+import com.abdurazaaqmohammed.utils.DeviceSpecsUtil;
 import com.reandroid.Merger;
 import com.reandroid.apk.ApkBundle;
 
@@ -59,8 +59,7 @@ public final class MergeController {
     private final Listener listener;
 
     private volatile boolean running;
-    private int workingDirectoryCount;
-    private volatile Uri currentSource;
+    private File activeDirectory;
 
     public MergeController(Activity activity, AppSettings settings,
             DeviceSpecsUtil deviceSpecs, MyAPKLogger logger, OutputNaming naming,
@@ -78,20 +77,23 @@ public final class MergeController {
         return running;
     }
 
-    public Uri getCurrentSource() {
-        return currentSource;
-    }
-
     public void mergeArchive(Uri archive, List<String> excludedSplits) {
         submit(Mode.ARCHIVE, Collections.singletonList(archive), excludedSplits, null);
     }
 
-    public void mergeArchives(List<Uri> archives) {
-        submit(Mode.ARCHIVE, archives, null, null);
+    public void mergeSelection(List<Uri> files) {
+        submit(Mode.APK_FILES, files, null, null);
     }
 
-    public void mergeApkFiles(List<Uri> apkFiles) {
-        submit(Mode.APK_FILES, apkFiles, null, null);
+    private boolean allApks(List<Uri> files) {
+        for (Uri uri : files) {
+            String name = UriNames.displayName(activity, uri);
+            if (name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk"))
+                continue;
+            if (!"application/vnd.android.package-archive".equals(activity.getContentResolver().getType(uri)))
+                return false;
+        }
+        return true;
     }
 
     public void mergeInstalledApp(String packageName) {
@@ -103,7 +105,6 @@ public final class MergeController {
         if (running)
             return;
         running = true;
-        currentSource = sources.isEmpty() ? null : sources.get(0);
         handler.post(listener::onMergeStarted);
 
         BackgroundTask.submit(
@@ -121,14 +122,14 @@ public final class MergeController {
         try {
             if (mode == Mode.INSTALLED)
                 mergeInstalledAppInternal(packageName);
-            else if (mode == Mode.APK_FILES)
+            else if (mode == Mode.APK_FILES && allApks(sources))
                 mergeApkFilesInternal(sources);
             else
                 for (Uri archive : sources) {
-                    currentSource = archive;
                     mergeArchiveInternal(archive, excludedSplits);
                 }
         } finally {
+            cleanWorkingDirectory(null);
             running = false;
         }
     }
@@ -138,26 +139,13 @@ public final class MergeController {
         if (splitsToExclude == null && settings.selectSplitsForDevice)
             splitsToExclude = deviceSpecs.getSplitsForDevice(archive);
 
-        MergedApk result;
-        try {
-            result = mergeArchiveOnce(archive, splitsToExclude);
-        } catch (OutOfMemoryError error) {
-            // A bundle with dozens of language splits builds a very large merged
-            // resources table. Rather than failing outright, retry with just the
-            // splits this device actually needs (one ABI, one density, one locale).
-            List<String> deviceSplits = deviceSpecs.getSplitsForDevice(archive);
-            if (deviceSplits.isEmpty() || deviceSplits.equals(splitsToExclude))
-                throw error;
-            logger.logMessage("Low memory: retrying with device splits only");
-            System.gc();
-            result = mergeArchiveOnce(archive, deviceSplits);
-        }
+        MergedApk result = mergeArchiveOnce(archive, splitsToExclude);
         if (result != null)
             postMerged(result);
     }
 
     private MergedApk mergeArchiveOnce(Uri archive, List<String> splitsToExclude) throws Exception {
-        Merger merger = new Merger(newWorkingDirectory(), activity,
+        Merger merger = new Merger(newWorkingDirectory(), deviceSpecs, activity,
                 activity.getResources(), logger, settings.compressionLevel);
         File merged = merger.run(archive, splitsToExclude, settings.signApk, settings.force);
         if (merged == null)
@@ -173,7 +161,7 @@ public final class MergeController {
         File workingDirectory = newWorkingDirectory();
         copyApkFiles(apkFiles, workingDirectory);
 
-        Merger merger = new Merger(workingDirectory, activity,
+        Merger merger = new Merger(workingDirectory, deviceSpecs, activity,
                 activity.getResources(), logger, settings.compressionLevel);
         File merged = merger.run(null, null, settings.signApk, settings.force);
         if (merged == null)
@@ -191,7 +179,7 @@ public final class MergeController {
         if (sourceDirectory == null)
             throw new IOException("Unable to locate installed package files");
 
-        Merger merger = new Merger(newWorkingDirectory(), activity,
+        Merger merger = new Merger(newWorkingDirectory(), deviceSpecs, activity,
                 activity.getResources(), logger, settings.compressionLevel);
         try (ApkBundle bundle = new ApkBundle(settings.compressionLevel)) {
             bundle.loadApkDirectory(sourceDirectory);
@@ -206,11 +194,8 @@ public final class MergeController {
     private void copyApkFiles(List<Uri> apkFiles, File directory) throws IOException {
         for (int i = 0; i < apkFiles.size(); i++) {
             Uri uri = apkFiles.get(i);
-            String fileName = UriNames.cacheName(activity, uri, "split_" + i + ".apk");
-            File target = new File(directory, fileName);
-            if (target.exists())
-                target = new File(directory, i + "_" + fileName);
-            try (InputStream input = com.starry.FileUtils.getInputStream(uri, activity)) {
+            File target = new File(directory, "module_" + i + ".apk");
+            try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
                 if (input == null)
                     throw new IOException("Unable to open " + uri);
                 com.abdurazaaqmohammed.utils.FileUtils.copyFile(input, target);
@@ -219,14 +204,30 @@ public final class MergeController {
     }
 
     private File newWorkingDirectory() throws IOException {
-        File directory = new File(activity.getCacheDir(),
-                "merge_" + System.currentTimeMillis() + '_' + (workingDirectoryCount++));
-        if (!directory.exists() && !directory.mkdirs())
+        cleanWorkingDirectory(null);
+        File directory = new File(activity.getCacheDir(), "merge_" + java.util.UUID.randomUUID());
+        if (!directory.mkdir())
             throw new IOException("Unable to create working directory");
+        activeDirectory = directory;
         return directory;
     }
 
+    private void cleanWorkingDirectory(File keep) {
+        if (activeDirectory == null)
+            return;
+        File[] files = activeDirectory.listFiles();
+        if (files != null) {
+            for (File file : files)
+                if (!file.equals(keep))
+                    file.delete();
+        }
+        if (keep == null)
+            activeDirectory.delete();
+        activeDirectory = null;
+    }
+
     private void postMerged(final MergedApk apk) {
+        cleanWorkingDirectory(apk.file);
         handler.post(() -> listener.onMerged(apk));
     }
 }

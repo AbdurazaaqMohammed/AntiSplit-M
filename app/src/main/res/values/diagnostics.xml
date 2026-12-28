@@ -1,0 +1,14 @@
+<resources>
+    <string name="merge_failed_title">Could not merge APKs</string>
+    <string name="error_single_apk">You selected one APK. If it is a standalone APK, you do not need to merge it. Otherwise, select the base APK and its splits together.</string>
+    <string name="error_no_apks">This archive contains no APK files. Select an APKS, APKM, or XAPK file that contains the base APK and its splits.</string>
+    <string name="error_many_apks">This archive contains more than 2,048 APKs. Extract the APKs for one app and select them together.</string>
+    <string name="error_storage">There is not enough storage. Free space for the archive, extracted APKs, and merged APK. Then try again.</string>
+    <string name="error_missing_base">The base APK is missing. Select base.apk and the splits for the same version of the app.</string>
+    <string name="error_mixed">The selection contains duplicate splits or APKs from different apps or versions. Select one base APK and its matching splits.</string>
+    <string name="error_access">AntiSplit cannot read the file. Download it to this device, then select it again in the file picker.</string>
+    <string name="error_save_location">The output may be incomplete. Choose a writable folder on this device and save the APK again.</string>
+    <string name="error_archive">AntiSplit cannot read the archive or an APK inside it. Download the complete file again. If it is encrypted, extract it first.</string>
+    <string name="error_resources">AntiSplit could not merge the Android resources. Try the splits for this device only. If that fails, report the app name and version.</string>
+    <string name="error_unknown_merge">Check that the base APK and splits belong to the same app version. If they do, copy the log and report the problem.</string>
+</resources>

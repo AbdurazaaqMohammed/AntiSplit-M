@@ -43,11 +43,9 @@ import com.abdurazaaqmohammed.utils.FileUtils;
 import com.abdurazaaqmohammed.utils.InstallUtil;
 import com.abdurazaaqmohammed.utils.LegacyUtils;
 import com.abdurazaaqmohammed.utils.UpdateUtil;
-import com.abdurazaaqmohammed.utils.UriNames;
 import com.github.paul035.LocaleHelper;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.color.MaterialColors;
-import com.reandroid.utils.io.FileUtil;
 
 import java.io.File;
 import java.util.ArrayDeque;
@@ -121,8 +119,7 @@ public class MainActivity extends AppCompatActivity {
         setupToolbar();
         setupButtons();
 
-        BackgroundTask.submit(() -> FileUtil.deleteDirectory(getCacheDir()));
-        FileUtils.removeEmptyOutputFolder(this);
+        BackgroundTask.submit(() -> FileUtils.cleanOldJobs(getCacheDir()));
 
         if (settings.checkForUpdates)
             UpdateUtil.checkForUpdates(false, this);
@@ -230,10 +227,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void handleSingleUri(Uri uri) {
-        if (UriNames.looksLikeApk(uri)) {
-            errors.show(rss.getString(R.string.not_split, uri.toString()));
-            return;
-        }
         startArchiveMerge(uri);
     }
 
@@ -246,17 +239,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         clearLog();
-        boolean allApkFiles = true;
-        for (Uri uri : uris) {
-            if (!UriNames.looksLikeApk(uri)) {
-                allApkFiles = false;
-                break;
-            }
-        }
-        if (allApkFiles)
-            merger.mergeApkFiles(uris);
-        else
-            merger.mergeArchives(uris);
+        merger.mergeSelection(uris);
     }
 
     private void startArchiveMerge(Uri archiveUri) {
@@ -301,7 +284,7 @@ public class MainActivity extends AppCompatActivity {
 
         @Override
         public void onMergeFailed(Throwable error) {
-            errors.show(error, merger.getCurrentSource());
+            errors.show(error);
         }
 
         @Override
@@ -325,7 +308,7 @@ public class MainActivity extends AppCompatActivity {
             saveMergedApk(mergedApk);
         } catch (RuntimeException e) {
             saving = false;
-            errors.show(e, null);
+            errors.showSaveError(e);
             saveNextApk();
         }
     }
@@ -376,7 +359,7 @@ public class MainActivity extends AppCompatActivity {
         }, handler,
                 this::onSaveSucceeded,
                 error -> {
-                    errors.show(error, null);
+                    errors.showSaveError(error);
                     finishSave();
                 });
     }
@@ -387,7 +370,7 @@ public class MainActivity extends AppCompatActivity {
                 handler,
                 this::onSaveSucceeded,
                 error -> {
-                    errors.show(error, null);
+                    errors.showSaveError(error);
                     finishSave();
                 });
     }
@@ -415,7 +398,7 @@ public class MainActivity extends AppCompatActivity {
         }, handler,
                 this::onSaveSucceeded,
                 error -> {
-                    errors.show(error, null);
+                    errors.showSaveError(error);
                     finishSave();
                 });
     }
@@ -537,11 +520,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        if (merger != null && !merger.isRunning() && !saving) {
-            DeviceSpecsUtil.release();
-            FileUtil.deleteDirectory(getCacheDir());
-        }
-        FileUtils.removeEmptyOutputFolder(this);
+        if (deviceSpecs != null)
+            BackgroundTask.submit(deviceSpecs::release);
         super.onDestroy();
     }
 
@@ -644,7 +624,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     void reportError(Throwable error) {
-        errors.show(error, merger == null ? null : merger.getCurrentSource());
+        errors.show(error);
     }
 
     void reportError(CharSequence message) {

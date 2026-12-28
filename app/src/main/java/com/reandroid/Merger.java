@@ -25,15 +25,13 @@ import androidx.core.content.FileProvider;
 import com.abdurazaaqmohammed.AntiSplit.R;
 import com.abdurazaaqmohammed.AntiSplit.main.MyAPKLogger;
 import com.abdurazaaqmohammed.utils.DeviceSpecsUtil;
-import com.abdurazaaqmohammed.utils.FileUtils;
 import com.abdurazaaqmohammed.utils.SignUtil;
-import com.abdurazaaqmohammed.utils.UriNames;
+import com.abdurazaaqmohammed.utils.SplitArchive;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.reandroid.apk.ApkBundle;
 import com.reandroid.apk.ApkModule;
 import com.reandroid.apkeditor.common.AndroidManifestHelper;
 import com.reandroid.app.AndroidManifest;
-import com.reandroid.archive.ArchiveFile;
 import com.reandroid.archive.InputSource;
 import com.reandroid.archive.ZipEntryMap;
 import com.reandroid.arsc.chunk.TableBlock;
@@ -47,9 +45,7 @@ import com.reandroid.arsc.value.ResValue;
 import com.reandroid.arsc.value.ValueType;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -61,6 +57,7 @@ public class Merger {
     private static final String PAIRIP_LIBRARY = "/libpairipcore.so";
 
     private final File workingDirectory;
+    private final DeviceSpecsUtil deviceSpecs;
     private final Activity activity;
     private final Resources resources;
     private final MyAPKLogger logger;
@@ -68,9 +65,10 @@ public class Merger {
 
     private Uri signedApkUri;
 
-    public Merger(File workingDirectory, Activity activity, Resources resources,
+    public Merger(File workingDirectory, DeviceSpecsUtil deviceSpecs, Activity activity, Resources resources,
             MyAPKLogger logger, int compressionLevel) {
         this.workingDirectory = workingDirectory;
+        this.deviceSpecs = deviceSpecs;
         this.activity = activity;
         this.resources = resources;
         this.logger = logger;
@@ -88,7 +86,6 @@ public class Merger {
             if (splitApkUri == null) {
                 bundle.loadApkDirectory(workingDirectory);
             } else {
-                logger.logMessage("MIME Type " + activity.getContentResolver().getType(splitApkUri));
                 loadArchive(splitApkUri, splitsToNotInclude, bundle);
             }
             return run(bundle, signApk, force);
@@ -98,6 +95,7 @@ public class Merger {
     public File run(ApkBundle bundle, boolean signApk, boolean force) throws Exception {
         logger.logMessage("Found modules: " + bundle.getApkModuleList().size());
 
+        validateModules(bundle, force);
         signedApkUri = null;
         boolean sign = signApk;
         if (containsPairipIntegrity(bundle)) {
@@ -110,64 +108,38 @@ public class Merger {
         return sign ? sign(mergedApk) : mergedApk;
     }
 
+    private void validateModules(ApkBundle bundle, boolean force) throws IOException {
+        String packageName = null;
+        Integer version = null;
+        boolean base = false;
+        java.util.Set<String> splits = new java.util.HashSet<>();
+        for (ApkModule module : bundle.getApkModuleList()) {
+            AndroidManifestBlock manifest = module.getAndroidManifest();
+            if (manifest == null || manifest.getPackageName() == null)
+                throw new java.util.zip.ZipException("Missing APK manifest");
+            if (!force && packageName != null && (!packageName.equals(manifest.getPackageName())
+                    || !java.util.Objects.equals(version, manifest.getVersionCode())))
+                throw new SplitArchive.Failure(SplitArchive.Problem.MIXED);
+            packageName = manifest.getPackageName();
+            version = manifest.getVersionCode();
+            if (!splits.add(manifest.getSplit()))
+                throw new SplitArchive.Failure(SplitArchive.Problem.MIXED);
+            if (!manifest.isSplit())
+                base = true;
+        }
+        if (!base)
+            throw new SplitArchive.Failure(SplitArchive.Problem.MISSING_BASE);
+    }
+
     private void loadArchive(Uri splitApkUri, List<String> splitsToNotInclude, ApkBundle bundle)
             throws IOException {
-        File archiveFile = DeviceSpecsUtil.getCachedArchive(splitApkUri);
-        boolean deleteAfterUse = false;
-        if (archiveFile == null) {
-            archiveFile = copyArchive(splitApkUri);
-            deleteAfterUse = true;
-        }
-
-        try {
-            extractApks(archiveFile, splitsToNotInclude);
-            bundle.loadApkDirectory(workingDirectory);
-        } catch (FileNotFoundException e) {
-            throw new IOException(e.getMessage() + " file " + splitApkUri + ' '
-                    + UriNames.displayName(activity, splitApkUri), e);
+        File file = deviceSpecs.takeArchive(splitApkUri);
+        try (SplitArchive archive = new SplitArchive(file)) {
+            archive.extract(workingDirectory, keepArchitectureSplit(archive.names(), splitsToNotInclude));
         } finally {
-            if (deleteAfterUse)
-                archiveFile.delete();
+            file.delete();
         }
-    }
-
-    private File copyArchive(Uri uri) throws IOException {
-        File copy = new File(workingDirectory, "input_" + System.currentTimeMillis() + ".zip");
-        try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
-            if (input == null)
-                throw new IOException("Unable to open " + uri);
-            FileUtils.copyFile(input, copy);
-        }
-        return copy;
-    }
-
-    private void extractApks(File archiveFile, List<String> excludedSplits) throws IOException {
-        try (ArchiveFile archive = new ArchiveFile(archiveFile)) {
-            InputSource[] entries = archive.getInputSources();
-            List<String> effectiveExcluded = keepArchitectureSplit(entries, excludedSplits);
-            boolean checkSplits = effectiveExcluded != null && !effectiveExcluded.isEmpty();
-            for (InputSource entry : entries) {
-                String name = entry.getName();
-                if (!name.endsWith(".apk")) {
-                    logger.logMessage(resources.getString(R.string.skipping) + name
-                            + resources.getString(R.string.not_apk));
-                    continue;
-                }
-                if (checkSplits && effectiveExcluded.contains(name)) {
-                    logger.logMessage(resources.getString(R.string.skipping) + name
-                            + resources.getString(R.string.unselected));
-                    continue;
-                }
-                File target = resolveTarget(name);
-                if (target == null) {
-                    logger.logMessage("Skipped invalid path: " + name);
-                    continue;
-                }
-                try (InputStream input = entry.openStream()) {
-                    FileUtils.copyFile(input, target);
-                }
-            }
-        }
+        bundle.loadApkDirectory(workingDirectory);
     }
 
     /**
@@ -176,13 +148,12 @@ public class Merger {
      * app would crash at runtime with "couldn't find DSO to load". Re-include the
      * best matching ABI split so native code is never silently lost.
      */
-    private List<String> keepArchitectureSplit(InputSource[] entries, List<String> excludedSplits) {
+    private List<String> keepArchitectureSplit(List<String> entries, List<String> excludedSplits) {
         if (excludedSplits == null)
             return null;
         List<String> archSplits = new ArrayList<>();
-        for (InputSource entry : entries) {
-            String name = entry.getName();
-            if (name.endsWith(".apk") && DeviceSpecsUtil.isArchitecture(name))
+        for (String name : entries) {
+            if (DeviceSpecsUtil.isArchitecture(name))
                 archSplits.add(name);
         }
         if (archSplits.isEmpty())
@@ -198,14 +169,6 @@ public class Merger {
         List<String> result = new ArrayList<>(excludedSplits);
         result.remove(keep);
         return result;
-    }
-
-    private File resolveTarget(String entryName) throws IOException {
-        File target = new File(workingDirectory, entryName);
-        String basePath = workingDirectory.getCanonicalPath() + File.separator;
-        if (!target.getCanonicalPath().startsWith(basePath))
-            return null;
-        return target;
     }
 
     private File mergeAndSanitize(ApkBundle bundle, boolean force) throws Exception {
@@ -251,6 +214,8 @@ public class Merger {
             return signedApk;
         } catch (Exception e) {
             logger.logMessage(R.string.sign_failed);
+            activity.runOnUiThread(() -> android.widget.Toast.makeText(activity,
+                    R.string.sign_failed, android.widget.Toast.LENGTH_LONG).show());
             logger.logMessage(e.toString());
             signedApk.delete();
             return unsignedApk;
@@ -303,8 +268,6 @@ public class Merger {
                 AndroidManifest.ID_requiredSplitTypes, logger);
         AndroidManifestHelper.removeAttributeFromManifestById(manifest,
                 AndroidManifest.ID_splitTypes, logger);
-        AndroidManifestHelper.removeAttributeFromManifestByName(manifest,
-                AndroidManifest.NAME_splitTypes, logger);
         AndroidManifestHelper.removeAttributeFromManifestByName(manifest,
                 AndroidManifest.NAME_requiredSplitTypes, logger);
         AndroidManifestHelper.removeAttributeFromManifestByName(manifest,

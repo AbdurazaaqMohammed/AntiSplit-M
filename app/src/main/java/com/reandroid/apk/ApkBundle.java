@@ -151,7 +151,9 @@ public class ApkBundle implements Closeable {
     }
     public ApkModule getBaseModule(){
         for(ApkModule module:getApkModuleList()){
-            if(module.isBaseModule()){
+            // A base can have no launcher activity or resource table.
+            // Merger validates that exactly one non-split manifest exists.
+            if(module.hasAndroidManifest() && !module.getAndroidManifest().isSplit()){
                 return module;
             }
         }

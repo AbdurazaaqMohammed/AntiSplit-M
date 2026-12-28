@@ -86,7 +86,8 @@ public final class SplitPicker {
                 .setTitle(R.string.select_splits)
                 .setMultiChoiceItems(itemNames, checkedItems, this::onItemChecked)
                 .setPositiveButton(android.R.string.ok, (d, which) -> onConfirmed())
-                .setNegativeButton(R.string.cancel, null)
+                .setNegativeButton(R.string.cancel, (d, which) -> releaseArchive())
+                .setOnCancelListener(d -> releaseArchive())
                 .create();
         DialogStyler.show(activity, dialog);
         if (dialog.isShowing())
@@ -209,6 +210,10 @@ public final class SplitPicker {
         }
     }
 
+    private void releaseArchive() {
+        BackgroundTask.submit(deviceSpecs::release);
+    }
+
     private void onConfirmed() {
         List<String> excludedSplits = new ArrayList<>();
         for (int i = HEADER_COUNT; i < checkedItems.length; i++) {
@@ -216,6 +221,7 @@ public final class SplitPicker {
                 excludedSplits.add(itemNames[i]);
         }
         if (excludedSplits.size() == splitCount) {
+            releaseArchive();
             activity.reportError(R.string.nothing);
             return;
         }

@@ -7,16 +7,12 @@ import android.text.TextUtils;
 import android.util.DisplayMetrics;
 
 import com.reandroid.apk.APKLogger;
-import com.reandroid.archive.ArchiveFile;
-import com.reandroid.archive.InputSource;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 
 public class DeviceSpecsUtil {
 
@@ -34,8 +30,8 @@ public class DeviceSpecsUtil {
             "armeabi", "x86", "mips"
     };
 
-    private static volatile File cachedArchive;
-    private static volatile Uri cachedArchiveUri;
+    private File cachedArchive;
+    private Uri cachedArchiveUri;
 
     private final Context context;
     private final APKLogger logger;
@@ -164,56 +160,40 @@ public class DeviceSpecsUtil {
     }
 
     public List<String> getListOfSplits(Uri archiveUri) throws IOException {
-        return readSplitNames(archiveUri, localFileFor(archiveUri));
+        release();
+        File copy = com.starry.FileUtils.copyFileToInternalStorage(archiveUri, context);
+        try (SplitArchive archive = new SplitArchive(copy)) {
+            List<String> names = archive.names();
+            cachedArchive = copy;
+            cachedArchiveUri = archiveUri;
+            return names;
+        } finally {
+            if (cachedArchive != copy)
+                copy.delete();
+        }
     }
 
-    public static File getCachedArchive(Uri archiveUri) {
-        File file = cachedArchive;
-        if (file == null || !file.isFile() || archiveUri == null
-                || !archiveUri.equals(cachedArchiveUri))
-            return null;
-        return file;
+    // Only app-owned temporary copies can be consumed and deleted by the merger.
+    public File takeArchive(Uri uri) throws IOException {
+        if (uri.equals(cachedArchiveUri) && cachedArchive != null && cachedArchive.isFile()) {
+            File copy = cachedArchive;
+            cachedArchive = null;
+            cachedArchiveUri = null;
+            return copy;
+        }
+        release();
+        return com.starry.FileUtils.copyFileToInternalStorage(uri, context);
     }
 
-    public static void release() {
+    public void release() {
+        if (cachedArchive != null)
+            cachedArchive.delete();
         cachedArchive = null;
         cachedArchiveUri = null;
     }
 
-    private List<String> readSplitNames(Uri archiveUri, File archiveFile) throws IOException {
-        List<String> splits = new ArrayList<>();
-        try (ArchiveFile archive = new ArchiveFile(archiveFile)) {
-            for (InputSource source : archive.getInputSources()) {
-                String name = source.getName();
-                if (name.endsWith(".apk"))
-                    splits.add(name);
-            }
-        }
-        cachedArchive = archiveFile;
-        cachedArchiveUri = archiveUri;
-        return splits;
-    }
-
-    private File localFileFor(Uri uri) throws IOException {
-        String path = null;
-        try {
-            path = com.starry.FileUtils.getPath(uri, context);
-        } catch (Exception ignored) {
-        }
-        if (!TextUtils.isEmpty(path)) {
-            File file = new File(path);
-            if (file.canRead())
-                return file;
-        }
-
-        File copy = new File(context.getCacheDir(),
-                "splits_" + System.currentTimeMillis() + '_' + UUID.randomUUID() + ".zip");
-        try (InputStream input = context.getContentResolver().openInputStream(uri)) {
-            if (input == null)
-                throw new IOException("Unable to open " + uri);
-            FileUtils.copyFile(input, copy);
-        }
-        return copy;
+    public static String leaf(String name) {
+        return name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
     }
 
     public static boolean isArchitecture(String splitName) {
@@ -228,7 +208,7 @@ public class DeviceSpecsUtil {
     public static String extractAbi(String splitName) {
         if (splitName == null)
             return null;
-        String compact = compactAbi(splitName);
+        String compact = compactAbi(leaf(splitName));
         for (String abi : KNOWN_ABIS) {
             if (compact.contains(compactAbi(abi)))
                 return abi;
@@ -248,7 +228,7 @@ public class DeviceSpecsUtil {
     }
 
     public static boolean isBaseApk(String splitName) {
-        String name = splitName.toLowerCase(Locale.ROOT);
+        String name = leaf(splitName).toLowerCase(Locale.ROOT);
         String stem = name.endsWith(".apk") ? name.substring(0, name.length() - 4) : name;
 
         if (!stem.startsWith("base"))
@@ -341,7 +321,7 @@ public class DeviceSpecsUtil {
 
     private static List<String> tokens(String splitName) {
         List<String> tokens = new ArrayList<>();
-        for (String token : splitName.toLowerCase(Locale.ROOT).split("[._\\-+]")) {
+        for (String token : leaf(splitName).toLowerCase(Locale.ROOT).split("[._\\-+]")) {
             if (!token.isEmpty())
                 tokens.add(token);
         }

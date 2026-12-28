@@ -10,7 +10,6 @@ import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.text.TextUtils;
 
-import com.abdurazaaqmohammed.utils.UriNames;
 
 import java.io.File;
 import java.io.IOException;
@@ -153,7 +152,7 @@ public class FileUtils {
             String[] split = docId.split(":");
             String fullPath = getPathFromExtSD(split);
             if (fullPath == null || !fileExists(fullPath)) {
-                fullPath = copyFileToInternalStorageAndGetPath(uri, context);
+                return null;
             }
             return TextUtils.isEmpty(fullPath) ? null : fullPath;
         }
@@ -222,9 +221,7 @@ public class FileUtils {
         String scheme = uri.getScheme();
         if(!TextUtils.isEmpty(scheme)) {
             if ("content".equalsIgnoreCase(scheme)) {
-                return doesNotHaveStoragePerm(context) ?
-                                copyFileToInternalStorageAndGetPath(uri, context) :
-                                getDataColumn(context, uri, null, null);
+                return getDataColumn(context, uri, null, null);
             }
 
             if ("file".equalsIgnoreCase(scheme)) {
@@ -233,7 +230,7 @@ public class FileUtils {
         }
 
 
-        return copyFileToInternalStorageAndGetPath(uri, context);
+        return null;
     }
 
     public static String copyFileToInternalStorageAndGetPath(Uri uri, Context context) throws IOException {
@@ -241,19 +238,20 @@ public class FileUtils {
     }
 
     public static File copyFileToInternalStorage(Uri uri, Context context) throws IOException {
-        String name = UriNames.cacheName(context, uri, "input.zip");
-        File output = new File(context.getCacheDir(),
-                Integer.toHexString(uri.toString().hashCode()) + '_' + name);
-        if (output.isFile() && output.length() > 999)
+        File output = File.createTempFile("splits_", ".zip", context.getCacheDir());
+        boolean complete = false;
+        try {
+            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
+                if (input == null)
+                    throw new IOException("Unable to open input");
+                com.abdurazaaqmohammed.utils.FileUtils.copyFile(input, output);
+            }
+            complete = true;
             return output;
-        InputStream stream = context.getContentResolver().openInputStream(uri);
-        if (stream == null)
-            throw new IOException("Unable to open " + uri);
-        try (InputStream input = stream;
-             OutputStream os = com.abdurazaaqmohammed.utils.FileUtils.getOutputStream(output)) {
-            com.abdurazaaqmohammed.utils.FileUtils.copyFile(input, os);
+        } finally {
+            if (!complete)
+                output.delete();
         }
-        return output;
     }
 
     private static String getDataColumn(Context context, Uri uri, String selection, String[] selectionArgs) {

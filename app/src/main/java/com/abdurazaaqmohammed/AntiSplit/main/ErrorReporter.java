@@ -8,7 +8,7 @@ import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
-import android.text.TextUtils;
+import com.abdurazaaqmohammed.utils.SplitArchive;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -42,7 +42,15 @@ public final class ErrorReporter {
         this.errorField = errorField;
     }
 
-    public void show(Throwable error, Uri selectedUri) {
+    public void show(Throwable error) {
+        report(error, false);
+    }
+
+    public void showSaveError(Throwable error) {
+        report(error, true);
+    }
+
+    private void report(Throwable error, boolean saving) {
         if (error instanceof OutOfMemoryError) {
             showOutOfMemory();
             return;
@@ -50,23 +58,53 @@ public final class ErrorReporter {
         if (error == null || activity.isFinishing() || activity.isDestroyed())
             return;
 
-        boolean hasMessage = !TextUtils.isEmpty(error.getMessage());
-        String title = hasMessage ? error.getMessage() : error.getClass().getSimpleName();
-
-        StringBuilder details = new StringBuilder();
-        if (hasMessage) {
-            details.append(title);
-            if (isZipLike(error, selectedUri))
-                appendZipHint(details);
+        String title = resources.getString(saving ? R.string.save_failed : R.string.merge_failed_title);
+        String hint = resources.getString(diagnose(error, saving));
+        StringBuilder details = new StringBuilder(title).append("\n").append(hint).append("\n");
+        // Reports can be public. Do not include exception messages, provider URIs or file logs.
+        int remaining = MAX_STACK_TRACE_LINES;
+        for (Throwable t = error; t != null && remaining > 0; t = t.getCause()) {
+            details.append(t.getClass().getName()).append('\n');
+            remaining--;
+            for (StackTraceElement frame : t.getStackTrace()) {
+                if (remaining <= 0) break;
+                details.append(frame).append('\n');
+                remaining--;
+            }
         }
-        StackTraceElement[] stackTrace = error.getStackTrace();
-        int lineCount = Math.min(stackTrace.length, MAX_STACK_TRACE_LINES);
-        for (int i = 0; i < lineCount; i++)
-            details.append(stackTrace[i]).append('\n');
+        handler.post(() -> showDialog(title, hint, details));
+    }
 
-        final String dialogText = details.toString();
-        final StringBuilder issueText = new StringBuilder(dialogText);
-        handler.post(() -> showDialog(title, dialogText, issueText));
+    private static int diagnose(Throwable error, boolean saving) {
+        Throwable t = error;
+        for (int depth = 0; t != null && depth < 12; depth++, t = t.getCause()) {
+            if (t instanceof SplitArchive.Failure) {
+                switch (((SplitArchive.Failure) t).problem) {
+                    case SINGLE_APK: return R.string.error_single_apk;
+                    case NO_APKS: return R.string.error_no_apks;
+                    case NO_SELECTION: return R.string.nothing;
+                    case TOO_MANY: return R.string.error_many_apks;
+                    case STORAGE: return R.string.error_storage;
+                    case MISSING_BASE: return R.string.error_missing_base;
+                    case MIXED: return R.string.error_mixed;
+                }
+            }
+            String message = String.valueOf(t.getMessage()).toLowerCase(java.util.Locale.ROOT);
+            if (message.contains("enospc") || message.contains("no space left"))
+                return R.string.error_storage;
+            if (t instanceof SecurityException || message.contains("eacces") || message.contains("permission denied"))
+                return saving ? R.string.error_save_location : R.string.error_access;
+            if (saving) continue;
+            if (message.contains("resource id string item") || message.contains("resource table"))
+                return R.string.error_resources;
+            if (t instanceof java.util.zip.ZipException || t instanceof java.io.EOFException
+                    || message.contains("end record") || message.contains("reading lfh")
+                    || message.contains("invalid stored block") || message.contains("invalid distance"))
+                return R.string.error_archive;
+            if (t instanceof java.io.FileNotFoundException || message.contains("unable to open"))
+                return R.string.error_access;
+        }
+        return saving ? R.string.error_save_location : R.string.error_unknown_merge;
     }
 
     public void show(CharSequence message) {
@@ -102,8 +140,9 @@ public final class ErrorReporter {
                 .append(resources.getString(R.string.app_name)).append(' ')
                 .append(AppVersion.name(activity)).append('\n')
                 .append("Storage permission granted: ")
-                .append(!FileUtils.doesNotHaveStoragePerm(activity)).append('\n')
-                .append(logField.getText());
+                .append(!FileUtils.doesNotHaveStoragePerm(activity));
+        errorField.setText(dialogText);
+        errorField.setVisibility(View.VISIBLE);
 
         String body = issueText.toString();
         if (body.length() > MAX_ISSUE_LENGTH)
@@ -120,13 +159,17 @@ public final class ErrorReporter {
                     d.dismiss();
                 })
                 .setNegativeButton(R.string.create_issue, (d, which) -> {
-                    activity.startActivity(new Intent(Intent.ACTION_VIEW,
-                            Uri.parse(ISSUE_URL + encodedBody)));
+                    try {
+                        activity.startActivity(new Intent(Intent.ACTION_VIEW,
+                                Uri.parse(ISSUE_URL + encodedBody)));
+                    } catch (android.content.ActivityNotFoundException e) {
+                        copyText(issueText);
+                    }
                     d.dismiss();
                 })
                 .setNeutralButton(R.string.cancel, (d, which) -> d.dismiss())
                 .create();
-        DialogStyler.show(activity, dialog);
+        DialogStyler.show(activity, dialog, false);
     }
 
     private void showOutOfMemory() {
@@ -139,30 +182,6 @@ public final class ErrorReporter {
                     .setPositiveButton(android.R.string.ok, null)
                     .show();
         });
-    }
-
-    private boolean isZipLike(Throwable error, Uri selectedUri) {
-        String message = error.getMessage();
-        if (message != null && message.contains("Failed to find end record"))
-            return true;
-        if (selectedUri == null)
-            return false;
-        try {
-            String mimeType = activity.getContentResolver().getType(selectedUri);
-            return TextUtils.isEmpty(mimeType)
-                    || (!"application/zip".equals(mimeType)
-                    && !"application/octet-stream".equals(mimeType)
-                    && !"application/vnd.apkm".equals(mimeType));
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    private void appendZipHint(StringBuilder target) {
-        target.append(" - ")
-                .append(resources.getString(R.string.check_file_valid))
-                .append(resources.getString(R.string.select_from_installed_apps))
-                .append('\n');
     }
 
     private void copyText(CharSequence text) {
