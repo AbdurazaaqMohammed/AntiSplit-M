@@ -9,6 +9,7 @@ import android.os.Handler;
 import android.text.TextUtils;
 
 import com.abdurazaaqmohammed.utils.BackgroundTask;
+import com.abdurazaaqmohammed.utils.ApkInput;
 import com.abdurazaaqmohammed.utils.UriNames;
 import com.abdurazaaqmohammed.utils.DeviceSpecsUtil;
 import com.reandroid.Merger;
@@ -17,7 +18,6 @@ import com.reandroid.apk.ApkModule;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
 
@@ -188,13 +188,30 @@ public final class MergeController {
             throw new IOException("No APK files selected");
 
         File workingDirectory = newWorkingDirectory();
-        copyApkFiles(apkFiles, workingDirectory);
-
         Merger merger = new Merger(workingDirectory, deviceSpecs, activity,
                 activity.getResources(), logger, settings.compressionLevel);
-        File merged = merger.run(null, null, settings.signApk, settings.force);
-        if (merged == null)
-            return;
+        File merged;
+        try (ApkBundle bundle = new ApkBundle(settings.compressionLevel)) {
+            bundle.setAPKLogger(logger);
+            for (int i = 0; i < apkFiles.size(); i++) {
+                ApkModule module = ApkInput.open(activity, apkFiles.get(i),
+                        workingDirectory, "module_" + i);
+                try {
+                    module.setAPKLogger(logger);
+                    bundle.addModule(module);
+                } catch (RuntimeException | Error failure) {
+                    try {
+                        module.close();
+                    } catch (IOException | RuntimeException | Error cleanup) {
+                        if (cleanup != failure) failure.addSuppressed(cleanup);
+                    }
+                    throw failure;
+                }
+            }
+            merged = merger.run(bundle, settings.signApk, settings.force);
+            if (merged == null)
+                return;
+        }
         postMerged(new MergedApk(merged, merger.getSignedApkUri(),
                 naming.forApkFiles(apkFiles), apkFiles));
     }
@@ -224,18 +241,6 @@ public final class MergeController {
                 return;
             postMerged(new MergedApk(merged, merger.getSignedApkUri(),
                     naming.forInstalledApp(packageName), Collections.<Uri>emptyList()));
-        }
-    }
-
-    private void copyApkFiles(List<Uri> apkFiles, File directory) throws IOException {
-        for (int i = 0; i < apkFiles.size(); i++) {
-            Uri uri = apkFiles.get(i);
-            File target = new File(directory, "module_" + i + ".apk");
-            try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
-                if (input == null)
-                    throw new IOException("Unable to open " + uri);
-                com.abdurazaaqmohammed.utils.FileUtils.copyFile(input, target);
-            }
         }
     }
 

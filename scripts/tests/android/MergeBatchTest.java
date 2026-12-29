@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipEntry;
 
 /** Standalone instrumentation. Package a valid split archive as assets/Sample.apks. */
 public final class MergeBatchTest extends Instrumentation {
@@ -55,6 +56,10 @@ public final class MergeBatchTest extends Instrumentation {
     private void merge(File... inputs) throws Exception {
         List<Uri> uris = new ArrayList<>();
         for (File input : inputs) uris.add(Uri.fromFile(input));
+        mergeUris(uris);
+    }
+
+    private void mergeUris(List<Uri> uris) throws Exception {
         runOnMainSync(() -> {
             try {
                 Object merger = field(activity, "merger");
@@ -105,6 +110,75 @@ public final class MergeBatchTest extends Instrumentation {
         sendStatus(0, result);
     }
 
+    private File[] standalone(File archive) throws Exception {
+        File[] files = {new File(output.getParentFile(), "base.apk"),
+                new File(output.getParentFile(), "config.en.apk")};
+        try (ZipFile zip = new ZipFile(archive)) {
+            byte[] buffer = new byte[8192];
+            for (File file : files) {
+                ZipEntry entry = zip.getEntry(file.getName());
+                if (entry == null) throw new AssertionError("Missing fixture " + file);
+                try (InputStream in = zip.getInputStream(entry);
+                     FileOutputStream out = new FileOutputStream(file)) {
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                }
+            }
+        }
+        return files;
+    }
+
+    private List<Uri> providerUris(File[] files) throws Exception {
+        ClassLoader loader = activity.getClassLoader();
+        Class<?> provider = Class.forName("androidx.core.content.FileProvider", true, loader);
+        Class<?> input = Class.forName("com.abdurazaaqmohammed.utils.ApkInput", true, loader);
+        List<Uri> uris = new ArrayList<>();
+        for (int i = 0; i < files.length; i++) {
+            Uri uri = (Uri) provider.getMethod("getUriForFile", android.content.Context.class,
+                    String.class, File.class).invoke(null, activity,
+                    activity.getPackageName() + ".fileprovider", files[i]);
+            // A file, not a directory: any cache copy would fail here.
+            Object module = input.getMethod("open", android.content.Context.class, Uri.class,
+                    File.class, String.class).invoke(null, activity, uri, files[i], "provider_" + i);
+            ((java.io.Closeable) module).close();
+            uris.add(uri);
+        }
+        return uris;
+    }
+
+    private File latestOutput() {
+        File latest = null;
+        for (File file : output.listFiles())
+            if (latest == null || file.lastModified() > latest.lastModified()) latest = file;
+        if (latest == null) throw new AssertionError("No output");
+        return latest;
+    }
+
+    private void samePayloads(File expected, File actual) throws Exception {
+        try (ZipFile before = new ZipFile(expected); ZipFile after = new ZipFile(actual)) {
+            int count = 0;
+            java.util.Enumeration<? extends ZipEntry> entries = before.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry a = entries.nextElement();
+                if (a.getName().startsWith("META-INF/")) continue;
+                ZipEntry b = after.getEntry(a.getName());
+                if (b == null || a.getSize() != b.getSize() || a.getCrc() != b.getCrc())
+                    throw new AssertionError("Changed output payload: " + a.getName());
+                try (InputStream x = before.getInputStream(a); InputStream y = after.getInputStream(b)) {
+                    int value;
+                    while ((value = x.read()) != -1)
+                        if (value != y.read()) throw new AssertionError(a.getName());
+                    if (y.read() != -1) throw new AssertionError(a.getName());
+                }
+                count++;
+            }
+            entries = after.entries();
+            while (entries.hasMoreElements())
+                if (!entries.nextElement().getName().startsWith("META-INF/")) count--;
+            if (count != 0) throw new AssertionError("Different payload entry count");
+        }
+    }
+
     @Override public void onStart() {
         Bundle result = new Bundle();
         Object settings = null;
@@ -145,6 +219,20 @@ public final class MergeBatchTest extends Instrumentation {
             checkOutputs(5);
             checkStatus("apk_saved");
             report("PASS long multibyte suffix: both APKs saved with distinct bounded names");
+            File archiveOutput = latestOutput();
+            set(settings, "suffix", "_antisplit");
+            File[] apks = standalone(first);
+            merge(apks);
+            checkOutputs(6);
+            checkStatus("apk_saved");
+            samePayloads(archiveOutput, latestOutput());
+            report("PASS selected file APKs: signed merge saved");
+            List<Uri> content = providerUris(apks);
+            mergeUris(content);
+            checkOutputs(7);
+            checkStatus("apk_saved");
+            samePayloads(archiveOutput, latestOutput());
+            report("PASS selected content APKs: direct provider open without cache; signed merge saved");
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;

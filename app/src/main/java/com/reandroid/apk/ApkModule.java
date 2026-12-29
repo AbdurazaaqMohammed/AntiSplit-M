@@ -1282,10 +1282,21 @@ public class ApkModule implements ApkFile, Closeable {
         }
         logMessage("Merging: " + module.getModuleName());
         validateMerge(module, force);
-        mergeDexFiles(module);
+        List<DexFileInputSource> mergedDexFiles = mergeDexFiles(module);
         mergeTable(module);
         mergeFiles(module);
-        getUncompressedFiles().merge(module.getUncompressedFiles());
+        UncompressedFiles incomingUncompressed = module.getUncompressedFiles();
+        if (!mergedDexFiles.isEmpty()) {
+            // Filter a copy: original DEX aliases must not affect output aliases,
+            // and the incoming module must retain its own write policy.
+            UncompressedFiles filtered = new UncompressedFiles();
+            filtered.merge(incomingUncompressed);
+            for (DexFileInputSource source : mergedDexFiles) {
+                filtered.removePath(source.getAlias());
+            }
+            incomingUncompressed = filtered;
+        }
+        getUncompressedFiles().merge(incomingUncompressed);
         mergeFusedModules(module);
     }
     private void mergeFusedModules(ApkModule module) {
@@ -1394,10 +1405,13 @@ public class ApkModule implements ApkFile, Closeable {
     private static boolean isNativeLibrary(String path) {
         return path != null && path.startsWith("lib/") && path.endsWith(".so");
     }
-    private void mergeDexFiles(ApkModule module) {
-        UncompressedFiles uncompressedFiles = module.getUncompressedFiles();
-        List<DexFileInputSource> existList = listDexFiles();
+    private List<DexFileInputSource> mergeDexFiles(ApkModule module) {
         List<DexFileInputSource> comingList = module.listDexFiles();
+        if (comingList.isEmpty()) {
+            return comingList;
+        }
+        List<DexFileInputSource> existList = listDexFiles();
+        UncompressedFiles uncompressedFiles = getUncompressedFiles();
         ZipEntryMap zipEntryMap = getZipEntryMap();
         int index=0;
         if (existList.size()>0) {
@@ -1409,9 +1423,14 @@ public class ApkModule implements ApkFile, Closeable {
             }
         }
         for (DexFileInputSource source : comingList) {
-            uncompressedFiles.removePath(source.getAlias());
             String name = DexFileInputSource.getDexName(index);
             DexFileInputSource add = new DexFileInputSource(name, source.getInputSource());
+            add.setMethod(source.getMethod());
+            if (add.isUncompressed()) {
+                uncompressedFiles.addPath(name);
+            } else {
+                uncompressedFiles.removePath(name);
+            }
             zipEntryMap.add(add);
             logMessage("Added [" + module.getModuleName() +"] "
                     + source.getAlias() + " -> " + name);
@@ -1420,6 +1439,7 @@ public class ApkModule implements ApkFile, Closeable {
                 index=2;
             }
         }
+        return comingList;
     }
     public APKLogger getApkLogger() {
         return apkLogger;
