@@ -105,8 +105,13 @@ public final class MergeController {
             String name = UriNames.displayName(activity, uri);
             if (name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk"))
                 continue;
-            if (!"application/vnd.android.package-archive".equals(activity.getContentResolver().getType(uri)))
+            try {
+                if (!"application/vnd.android.package-archive".equals(
+                        activity.getContentResolver().getType(uri))) return false;
+            } catch (SecurityException | IllegalArgumentException unavailable) {
+                // Unknown metadata must not bypass per-archive error handling.
                 return false;
+            }
         }
         return true;
     }

@@ -9,7 +9,6 @@ import android.annotation.SuppressLint;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
-import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -19,6 +18,7 @@ import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
+import android.os.BadParcelableException;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -52,7 +52,6 @@ import com.google.android.material.color.MaterialColors;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
@@ -285,36 +284,23 @@ public class MainActivity extends AppCompatActivity {
             return;
 
         String action = intent.getAction();
-        if (Intent.ACTION_SEND.equals(action)) {
-            Uri uri = getStreamExtra(intent);
-            if (uri != null)
-                handleSingleUri(uri);
-        } else if (Intent.ACTION_VIEW.equals(action)) {
-            if (intent.getData() != null)
-                handleSingleUri(intent.getData());
-        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
-            List<Uri> uris = getStreamExtras(intent);
-            if (uris != null && !uris.isEmpty())
-                handleSelection(uris);
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_VIEW.equals(action)
+                && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+        try {
+            List<Uri> uris;
+            try {
+                uris = IncomingFiles.share(intent);
+            } catch (BadParcelableException | ClassCastException e) {
+                showInvalidFile();
+                return;
+            }
+            handleSelection(uris);
+        } finally {
+            intent.setAction(null);
+            intent.setData(null);
+            intent.replaceExtras(new Bundle());
+            intent.setClipData(null);
         }
-
-        intent.setAction(null);
-        intent.setData(null);
-        intent.replaceExtras(new Bundle());
-    }
-
-    private Uri getStreamExtra(Intent intent) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            return intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
-        return intent.getParcelableExtra(Intent.EXTRA_STREAM);
-    }
-
-    private ArrayList<Uri> getStreamExtras(Intent intent) {
-        if (!intent.hasExtra(Intent.EXTRA_STREAM))
-            return null;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            return intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class);
-        return intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
     }
 
     private void handleSingleUri(Uri uri) {
@@ -322,14 +308,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void handleSelection(List<Uri> uris) {
-        if (uris.isEmpty())
+        List<Uri> normalized = IncomingFiles.normalize(uris);
+        if (normalized == null) {
+            showInvalidFile();
             return;
-        if (uris.size() == 1) {
-            handleSingleUri(uris.get(0));
+        }
+        if (normalized.size() == 1) {
+            handleSingleUri(normalized.get(0));
             return;
         }
 
-        merger.mergeSelection(uris);
+        merger.mergeSelection(normalized);
+    }
+
+    private void showInvalidFile() {
+        Toast.makeText(this, R.string.invalid_file, Toast.LENGTH_LONG).show();
     }
 
     private void startArchiveMerge(Uri archiveUri) {
@@ -460,7 +453,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (requestCode == REQUEST_OPEN_ARCHIVE) {
-            if (resultCode != RESULT_OK || data == null)
+            if (resultCode != RESULT_OK)
                 return;
             handlePickedDocuments(data);
             return;
@@ -484,19 +477,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void handlePickedDocuments(Intent data) {
-        ClipData clipData = data.getClipData();
-        if (clipData == null) {
-            Uri uri = data.getData();
-            if (uri == null)
-                Toast.makeText(this, R.string.invalid_file, Toast.LENGTH_LONG).show();
-            else
-                handleSingleUri(uri);
+        List<Uri> uris;
+        try {
+            uris = IncomingFiles.documents(data);
+        } catch (BadParcelableException | ClassCastException e) {
+            showInvalidFile();
             return;
         }
-
-        List<Uri> uris = new ArrayList<>();
-        for (int i = 0; i < clipData.getItemCount(); i++)
-            uris.add(clipData.getItemAt(i).getUri());
         handleSelection(uris);
     }
 

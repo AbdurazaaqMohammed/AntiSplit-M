@@ -76,6 +76,10 @@ public final class MergeBatchTest extends Instrumentation {
                 merger.getClass().getMethod("mergeSelection", List.class).invoke(merger, uris);
             } catch (Exception error) { throw new RuntimeException(error); }
         });
+        awaitMerge();
+    }
+
+    private void awaitMerge() throws Exception {
         long deadline = android.os.SystemClock.uptimeMillis() + 60000;
         boolean[] busy = {true};
         do {
@@ -290,6 +294,113 @@ public final class MergeBatchTest extends Instrumentation {
         File[] files = directory.listFiles();
         if (files == null || files.length != expected)
             throw new AssertionError("Expected " + expected + " files: " + Arrays.toString(files));
+    }
+
+    private void assertRejected(Checked delivery, Intent consumed) {
+        mainChecked(() -> {
+            Object results = field(activity, "results");
+            List<?> files = new ArrayList<>((List<?>) field(results, "files"));
+            Map<Object, String> names = new java.util.IdentityHashMap<>(saved());
+            Object selected = field(results, "selected");
+            Object batchStart = field(results, "batchStart");
+            Object status = field(activity, "batchStatus");
+            Object retainedStatus = field(field(activity, "retained"), "status");
+            Object active = operation();
+            List<Object> pending = new ArrayList<>(queue());
+            Object merging = field(activity, "merging");
+            Object running = field(field(activity, "merger"), "running");
+            delivery.run();
+            if (field(activity, "results") != results
+                    || !files.equals(field(results, "files")) || !names.equals(saved())
+                    || !selected.equals(field(results, "selected"))
+                    || !batchStart.equals(field(results, "batchStart"))
+                    || !status.equals(field(activity, "batchStatus"))
+                    || !retainedStatus.equals(field(field(activity, "retained"), "status"))
+                    || operation() != active || !pending.equals(new ArrayList<>(queue()))
+                    || !merging.equals(field(activity, "merging"))
+                    || !running.equals(field(field(activity, "merger"), "running")))
+                throw new AssertionError("Rejected input changed merge/results state");
+            if (consumed != null && (consumed.getAction() != null || consumed.getData() != null
+                    || (consumed.getExtras() != null && !consumed.getExtras().isEmpty())))
+                throw new AssertionError("Rejected input intent was not consumed");
+        });
+    }
+
+    private void incomingSelections(File[] apks, File expected) throws Exception {
+        Uri base = Uri.fromFile(apks[0]);
+        Uri config = Uri.fromFile(apks[1]);
+        List<Intent> malformed = new ArrayList<>();
+        malformed.add(new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, new Intent()));
+        ArrayList<android.os.Parcelable> mixed = new ArrayList<>();
+        mixed.add(base);
+        mixed.add(new Intent());
+        malformed.add(new Intent(Intent.ACTION_SEND_MULTIPLE)
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, mixed));
+        ArrayList<android.os.Parcelable> withNull = new ArrayList<>();
+        withNull.add(base);
+        withNull.add(null);
+        malformed.add(new Intent(Intent.ACTION_SEND_MULTIPLE)
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, withNull));
+        malformed.add(new Intent(Intent.ACTION_SEND));
+        malformed.add(new Intent(Intent.ACTION_SEND_MULTIPLE));
+        malformed.add(new Intent(Intent.ACTION_SEND)
+                .putExtra(Intent.EXTRA_STREAM, (android.os.Parcelable) null));
+        malformed.add(new Intent(Intent.ACTION_SEND_MULTIPLE)
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, null));
+        for (Intent intent : malformed) {
+            // Data must not serve as a fallback for missing or malformed stream extras.
+            intent.setData(base).putExtra("regression-marker", true);
+            assertRejected(() -> invoke(activity, "handleIntent", new Class<?>[]{Intent.class}, intent), intent);
+        }
+        android.content.ClipData invalidClip = new android.content.ClipData("APKs",
+                new String[]{"application/vnd.android.package-archive"},
+                new android.content.ClipData.Item(base));
+        invalidClip.addItem(new android.content.ClipData.Item("not a URI"));
+        Intent invalidPicked = new Intent();
+        invalidPicked.setClipData(invalidClip);
+        assertRejected(() -> invoke(activity, "handlePickedDocuments", new Class<?>[]{Intent.class},
+                invalidPicked), null);
+        checkOutputs(7);
+        report("PASS malformed incoming streams and null ClipData URI: rejected atomically; share intents consumed");
+
+        for (boolean clip : new boolean[]{false, true}) {
+            List<String> before = Arrays.asList(output.list());
+            Intent intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
+            if (clip) {
+                android.content.ClipData data = new android.content.ClipData("APKs",
+                        new String[]{"application/vnd.android.package-archive"},
+                        new android.content.ClipData.Item(base));
+                data.addItem(new android.content.ClipData.Item(config));
+                data.addItem(new android.content.ClipData.Item(base));
+                intent.setClipData(data);
+            } else {
+                intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM,
+                        new ArrayList<Uri>(Arrays.asList(base, config, base)));
+            }
+            mainChecked(() -> invoke(activity, clip ? "handlePickedDocuments" : "handleIntent",
+                    new Class<?>[]{Intent.class}, intent));
+            awaitMerge();
+            checkOutputs(clip ? 9 : 8);
+            checkStatus("apk_saved");
+            File added = null;
+            for (File file : output.listFiles()) {
+                if (!before.contains(file.getName())) {
+                    if (added != null) throw new AssertionError("Duplicate selection saved twice");
+                    added = file;
+                }
+            }
+            if (added == null) throw new AssertionError("Duplicate selection produced no output");
+            samePayloads(expected, added);
+            mainChecked(() -> {
+                Object current = invoke(field(activity, "results"), "current", new Class<?>[0]);
+                if (!Arrays.asList(base, config).equals(field(current, "sourceUris")))
+                    throw new AssertionError("URI dedup did not preserve input order");
+                if (!clip && (intent.getAction() != null || intent.getData() != null
+                        || (intent.getExtras() != null && !intent.getExtras().isEmpty())))
+                    throw new AssertionError("Share intent was not consumed");
+            });
+        }
+        report("PASS duplicate share/ClipData URIs: one valid output each; input order preserved");
     }
 
     private void lifecycleSaves(File source) throws Exception {
@@ -548,6 +659,22 @@ public final class MergeBatchTest extends Instrumentation {
             samePayloads(archiveOutput, latestOutput());
             report("PASS selected content APKs: direct provider open without cache; signed merge saved");
             report("PASS Android resource resolution: shared strings and default/en/fr locale markers");
+            incomingSelections(apks, archiveOutput);
+            List<String> beforeMetadata = Arrays.asList(output.list());
+            mergeUris(Arrays.asList(Uri.parse("content://dev.antisplit.regression.metadata/opaque"),
+                    Uri.fromFile(first)));
+            checkOutputs(10);
+            checkStatus("expressive_finished_errors");
+            File metadataOutput = null;
+            for (File file : output.listFiles()) {
+                if (!beforeMetadata.contains(file.getName())) {
+                    if (metadataOutput != null) throw new AssertionError("Metadata batch saved twice");
+                    metadataOutput = file;
+                }
+            }
+            if (metadataOutput == null) throw new AssertionError("Metadata batch lost valid input");
+            samePayloads(archiveOutput, metadataOutput);
+            report("PASS inaccessible metadata: unreadable first archive failed; later archive saved once");
             lifecycleSaves(archiveOutput);
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");

@@ -232,3 +232,19 @@ descriptors. The small tolerance allows unrelated runtime handle changes.
 
 The integration runner restored the storage app-op to `default` and removed its
 temporary instrumentation package. The debug app remains installed.
+
+## Incoming file validation
+
+The merge runner rejects malformed stream extras and null ClipData URIs before
+starting a merge. It checks that rejected shares do not change existing results.
+It also merges duplicate URI selections from shares and the document picker.
+Each distinct URI must appear once, in input order.
+
+A temporary test provider rejects metadata and file access. The runner checks
+that this input reports an error without discarding the next valid archive.
+The provider is part of the temporary instrumentation APK, not the app.
+
+- `build/session-reliability/incoming-build.log`: debug assembly, debug lint,
+  and release assembly passed. Lint reported 0 errors and 491 warnings.
+- `build/session-reliability/incoming-merge.log`: all input, merge/save, and
+  recreation checks passed on API 31 x86_64 `emulator-5554`.
