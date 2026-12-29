@@ -19,6 +19,10 @@ Push-Location $root
 try {
     if (-not $SkipBuild) { & ./gradlew.bat :app:assembleDebug --console=plain; Check }
     New-Item -ItemType Directory -Force "$dir/classes", "$dir/dex", "$dir/assets", "$dir/modules" | Out-Null
+    $appClasses = "$root/app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes"
+    $hostAndroid = "$Sdk/platforms/android-28/android.jar"
+    New-Item -ItemType Directory -Force "$dir/fixture-classes" | Out-Null
+    & javac --release 8 -Xlint:-options -encoding UTF-8 -cp "$appClasses;$hostAndroid" -d "$dir/fixture-classes" scripts/tests/android/ResourceFixture.java; Check
     # Build our own small, code-free split APKs. No downloaded fixture is needed.
     foreach ($split in @('', 'config.en')) {
         $attribute = if ($split) { 'split="config.en"' } else { '' }
@@ -28,6 +32,9 @@ try {
 "@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
         & "$bt/aapt.exe" package -f -M "$dir/AndroidManifest.xml" -I $android -F "$dir/modules/$name.apk"
         Check
+        & java -cp "$dir/fixture-classes;$appClasses;$hostAndroid" ResourceFixture "$dir/resources.arsc" $name; Check
+        Push-Location $dir
+        try { & "$bt/aapt.exe" add "$dir/modules/$name.apk" resources.arsc; Check } finally { Pop-Location }
     }
     # Exercise compressed native input through merge, direct STORED writing, and signing.
     Add-Type -AssemblyName System.IO.Compression

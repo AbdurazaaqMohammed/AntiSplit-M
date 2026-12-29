@@ -5,6 +5,7 @@ Run these commands from the repository root in PowerShell:
 ```powershell
 & ./scripts/tests/android/run-input-regression.ps1
 & ./scripts/tests/android/run-writer-regression.ps1 -SkipBuild
+& ./scripts/tests/android/run-resource-regression.ps1 -SkipBuild
 & ./scripts/tests/android/run-merge-regression.ps1 -SkipBuild
 ```
 
@@ -34,6 +35,9 @@ cancellation while a provider blocks inside an open or read call.
 The merge script installs the debug app and a temporary instrumentation APK.
 It generates code-free base/config APKs locally, with a compressed synthetic
 native-library payload. The payload is not executable native code.
+It also generates resource tables with shared strings and distinct locale
+markers. Android resolves the output names and values in default, English,
+and French configurations, including fallback from German to default.
 It runs signed archive merges,
 continues past invalid archives, checks output-name collisions and long Unicode
 suffixes, and merges standalone APKs through file and FileProvider URIs.
@@ -98,6 +102,15 @@ destination on failure. It closes the output and removes its temporary file;
 it does not provide atomic output publication. ZIP64-sized native entries and
 custom transforming source wrappers retain the existing buffered path.
 
+## Resource-pool regression
+
+The resource script runs string-pool merging, string encoding, compact offsets,
+sparse lookup, and XML ID checks through `app_process`. Reports are under
+`build/resource-regression/<GUID>/`. It checks plain-string deduplication across
+reference counts and encodings without changing styled-string or type-pool
+matching. The integration fixture generator also requires SDK platform 28
+for host execution, in addition to platform 36 for Android test compilation.
+
 ### Serialization-buffer follow-up
 
 - `build/serialization-host-results.log`: 42 serialization cases passed with a
@@ -114,3 +127,21 @@ custom transforming source wrappers retain the existing buffered path.
 - `build/serialization-build.log` and `build/serialization-release-check.log`:
   debug assembly, debug lint, and release assembly passed. Lint reported
   0 errors and 491 warnings.
+
+### Plain-string merge follow-up
+
+- `build/string-host-results.log`: 5,941 string-pool checks and the string
+  encoding, compact-offset, sparse-lookup, and XML-ID checks passed with a
+  24 MiB heap. The pool checks include nonzero index remapping, repeated merges,
+  source preservation, style/null boundaries, and unchanged lookup preference.
+- `build/resource-regression/de547fb471dc4bb7bd5bf764cf8e450b/`: the same
+  resource regression programs passed on Android.
+- `build/merge-integration/device-test.log`: signed archive/file/content merges
+  passed. Android resolved shared strings and distinct default/en/fr markers.
+- `build/string-output-check/verification.log`: archive and standalone outputs
+  passed v1/v2/v3 signature verification and `zipalign -c -P 16 4`.
+- `build/string-build.log` and `build/string-release-check.log`: debug assembly,
+  debug lint, and release assembly passed. Lint reported 0 errors and 491 warnings.
+
+The change does not alter styled-string matching. Styled SpecString copying
+retains its existing null-style limitation; the focused test records it.

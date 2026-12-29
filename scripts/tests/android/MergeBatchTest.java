@@ -109,6 +109,31 @@ public final class MergeBatchTest extends Instrumentation {
                     if (in.read() != -1) throw new AssertionError("Native library size");
                 }
             }
+            checkResourceValues(file);
+        }
+    }
+
+    private void checkResourceValues(File file) throws Exception {
+        android.content.pm.PackageManager manager = activity.getPackageManager();
+        android.content.pm.PackageInfo info = manager.getPackageArchiveInfo(file.getPath(), 0);
+        if (info == null || info.applicationInfo == null) throw new AssertionError("Unreadable APK");
+        info.applicationInfo.sourceDir = file.getPath();
+        info.applicationInfo.publicSourceDir = file.getPath();
+        android.content.res.Resources base = manager.getResourcesForApplication(info.applicationInfo);
+        for (String language : new String[]{"de", "en", "fr"}) {
+            android.content.res.Configuration config = new android.content.res.Configuration(base.getConfiguration());
+            config.setLocale(new java.util.Locale(language));
+            android.content.res.Resources resources = new android.content.res.Resources(
+                    base.getAssets(), base.getDisplayMetrics(), config);
+            for (int i = 0; i < 8; i++) {
+                int id = 0x7f010000 + i;
+                if (!("shared_" + i).equals(resources.getResourceEntryName(id))
+                        || !("shared-value-" + i % 2).equals(resources.getString(id)))
+                    throw new AssertionError("Resource changed: " + language + ":" + i);
+            }
+            String marker = language.equals("de") ? "default-marker" : language + "-marker";
+            if (!marker.equals(resources.getString(0x7f010008)))
+                throw new AssertionError("Missing locale configuration: " + language);
         }
     }
 
@@ -241,6 +266,7 @@ public final class MergeBatchTest extends Instrumentation {
             checkStatus("apk_saved");
             samePayloads(archiveOutput, latestOutput());
             report("PASS selected content APKs: direct provider open without cache; signed merge saved");
+            report("PASS Android resource resolution: shared strings and default/en/fr locale markers");
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;

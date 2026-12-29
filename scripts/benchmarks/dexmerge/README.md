@@ -152,3 +152,41 @@ STORED output remained 741,386 bytes. DEFLATED output changed from 133,923 to
 Local logs: `build/dex-benchmark/163df903da2a45d9b3917e034e12b388/`.
 Candidate APK SHA-256:
 `AB72F4D7973DD9901B8BB96ABEC7453FCFFBFC7C799FCB9CFB2B14B024BF505E`.
+
+## Shared resource-string merging
+
+```powershell
+& ./scripts/benchmarks/dexmerge/run.ps1 -Benchmark ResourceMergeBench -BaselineApk build/string-merge-benchmark/baseline.apk
+```
+
+Save the baseline APK before rebuilding the candidate. This workload generates
+five serialized resource tables with default, French, Spanish, German, and
+Italian configurations. The default has 3,000 entries; each other configuration
+has 2,000. They share 1,000 text values but have different reference counts.
+Table and spec pools use mixed UTF-8/UTF-16 inputs.
+
+Fixture creation is outside timing. Each round loads fresh tables, merges them
+without intermediate refreshes, then refreshes and serializes the result.
+Validation reparses the result and checks every resource name, configuration,
+and value outside timing. The candidate must contain exactly 1,000 table strings.
+The final file write is outside timing. This measures generated resource-table
+work, not APK extraction, signing, provider I/O, or end-to-end app performance.
+
+### Recorded string-merge result
+
+On API 31 x86_64 `emulator-5554`, baseline revision `1acd4d4` and the candidate
+produced these medians:
+
+| Alternating pair | Baseline ms | Candidate ms |
+| --- | ---: | ---: |
+| 1 | 604.475 | 397.684 |
+| 2 | 572.835 | 355.194 |
+
+All 28 rounds passed resource-name, configuration, and value checks. Table-string
+count fell from 5,000 to 1,000. Serialized table size fell from 567,852 to
+331,624 bytes. This generated workload ran about 1.5 to 1.6 times faster;
+it does not establish an end-to-end merge speedup.
+
+Local logs: `build/dex-benchmark/cb99bcb84b9f4ffb9a8758729c28bc64/`.
+Candidate APK SHA-256:
+`4BEE407DCBBBAF3B1334548379114808E0ACC36E789F2215C946AD9D0FFD7E8C`.

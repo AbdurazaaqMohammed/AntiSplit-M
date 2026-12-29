@@ -369,8 +369,13 @@ public abstract class StringPool<T extends StringItem> extends Chunk<StringPoolH
     }
 
     private boolean containsInternal(T item) {
+        // Resource merge identity must not depend on the number of users.
+        boolean plainResource = (this instanceof TableStringPool || this instanceof SpecStringPool)
+                && !item.hasStyle() && !item.isNull() && item.get() != null;
         return poolMap.containsValue(item.getXml(),
-                stringItem -> stringItem.compareTo(item) == 0);
+                stringItem -> stringItem.compareTo(item) == 0
+                        || (plainResource && !stringItem.hasStyle() && !stringItem.isNull()
+                        && stringItem.get() != null && item.get().equals(stringItem.get())));
     }
     public void merge(StringPool<T> stringPool) {
         if (stringPool == null || stringPool == this || stringPool.isEmpty()) {
