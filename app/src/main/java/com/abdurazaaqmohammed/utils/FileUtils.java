@@ -12,6 +12,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 public class FileUtils {
 
@@ -111,6 +115,13 @@ public class FileUtils {
     }
 
     public static void cleanOldJobs(File cache) {
+        cleanOldJobs(cache, Collections.emptySet());
+    }
+
+    public static void cleanOldJobs(File cache, Collection<File> protectedDirectories) {
+        Set<File> protectedPaths = new HashSet<>();
+        for (File directory : protectedDirectories)
+            protectedPaths.add(directory.getAbsoluteFile());
         File[] files = cache.listFiles();
         if (files == null)
             return;
@@ -118,8 +129,10 @@ public class FileUtils {
         for (File file : files) {
             if (file.lastModified() >= cutoff)
                 continue;
-            if (file.isDirectory() && file.getName().startsWith("merge_"))
-                com.reandroid.utils.io.FileUtil.deleteDirectory(file);
+            if (file.isDirectory() && file.getName().startsWith("merge_")) {
+                if (!protectedPaths.contains(file.getAbsoluteFile()))
+                    com.reandroid.utils.io.FileUtil.deleteDirectory(file);
+            }
             else if (file.isFile() && file.getName().startsWith("splits_"))
                 file.delete();
         }

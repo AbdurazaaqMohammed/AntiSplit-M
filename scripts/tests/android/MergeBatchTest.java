@@ -464,6 +464,196 @@ public final class MergeBatchTest extends Instrumentation {
         report("PASS duplicate share/ClipData URIs: one valid output each; input order preserved");
     }
 
+    private void workerBarrier() throws Exception {
+        Class<?> type = Class.forName("com.abdurazaaqmohammed.utils.BackgroundTask", true,
+                activity.getClassLoader());
+        Field executor = type.getDeclaredField("EXECUTOR");
+        executor.setAccessible(true);
+        CountDownLatch done = new CountDownLatch(1);
+        ((ExecutorService) executor.get(null)).execute(done::countDown);
+        if (!done.await(20, TimeUnit.SECONDS)) throw new AssertionError("Worker barrier timed out");
+        waitForIdleSync();
+    }
+
+    @SuppressWarnings("unchecked") private void retainedCleanup(File source) throws Exception {
+        File retainedDir = new File(activity.getCacheDir(), "merge_" + java.util.UUID.randomUUID());
+        File orphanDir = new File(activity.getCacheDir(), "merge_" + java.util.UUID.randomUUID());
+        File retainedFile = new File(retainedDir, "retained.apk");
+        File sentinel = new File(orphanDir, "sentinel");
+        Object[] item = new Object[1];
+        Object[] selected = new Object[1];
+        try {
+            if (!retainedDir.mkdir() || !orphanDir.mkdir()) throw new AssertionError("Cannot create cleanup fixtures");
+            try (InputStream in = new java.io.FileInputStream(source);
+                 FileOutputStream out = new FileOutputStream(retainedFile)) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            }
+            try (FileOutputStream out = new FileOutputStream(sentinel)) { out.write(1); }
+            item[0] = apk(retainedFile, "retained.apk");
+            mainChecked(() -> {
+                selected[0] = field(field(activity, "results"), "selected");
+                addResult(item[0]);
+                if (saved().containsKey(item[0])) throw new AssertionError("Fixture must be unsaved");
+            });
+            long old = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(25);
+            if (!retainedDir.setLastModified(old) || !orphanDir.setLastModified(old))
+                throw new AssertionError("Cannot age cleanup fixtures");
+            recreateActivity();
+            workerBarrier();
+            sameBytes(source, retainedFile);
+            if (!retainedDir.isDirectory() || orphanDir.exists())
+                throw new AssertionError("Cleanup did not protect retained output and remove orphan");
+            report("PASS aged cache cleanup: retained unsaved APK survives; orphan removed");
+        } finally {
+            try {
+                if (item[0] != null) mainChecked(() -> {
+                    Object results = field(activity, "results");
+                    ((List<Object>) field(results, "files")).remove(item[0]);
+                    if (selected[0] != null) set(results, "selected", selected[0]);
+                });
+            } finally {
+                // Delete only the two UUID fixtures and their known children, never a cache tree.
+                retainedFile.delete();
+                retainedDir.delete();
+                sentinel.delete();
+                orphanDir.delete();
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked") private List<android.view.View> windowRoots() throws Exception {
+        Class<?> global = Class.forName("android.view.WindowManagerGlobal");
+        Method instance = global.getDeclaredMethod("getInstance");
+        instance.setAccessible(true);
+        Object manager = instance.invoke(null);
+        return new ArrayList<>((List<android.view.View>) field(manager, "mViews"));
+    }
+
+    private android.app.Dialog rootDialog(android.view.View root) throws Exception {
+        Class<?> type = root.getClass();
+        while (type != null) {
+            try {
+                Field window = type.getDeclaredField("mWindow");
+                window.setAccessible(true);
+                Object owner = ((android.view.Window) window.get(root)).getCallback();
+                // AppCompat wraps the Dialog callback. Follow that public wrapper accessor.
+                for (int depth = 0; owner != null && !(owner instanceof android.app.Dialog)
+                        && depth < 8; depth++) {
+                    try {
+                        Method wrapped = owner.getClass().getMethod("getWrapped");
+                        wrapped.setAccessible(true);
+                        Object next = wrapped.invoke(owner);
+                        if (next == owner) break;
+                        owner = next;
+                    }
+                    catch (NoSuchMethodException absent) { break; }
+                }
+                return owner instanceof android.app.Dialog ? (android.app.Dialog) owner : null;
+            } catch (NoSuchFieldException absent) { type = type.getSuperclass(); }
+        }
+        return null;
+    }
+
+    private Thread warningWorker(Object merger, Throwable[] outcome) {
+        return new Thread(() -> {
+            try {
+                invoke(merger, "confirmPairipWarning", new Class<?>[0]);
+                outcome[0] = new AssertionError("Warning returned without interruption");
+            } catch (java.lang.reflect.InvocationTargetException error) {
+                outcome[0] = error.getCause();
+            } catch (Throwable error) { outcome[0] = error; }
+        }, "regression-pairip-warning");
+    }
+
+    private void joinWarning(Thread worker, Throwable[] outcome) throws Exception {
+        worker.interrupt();
+        worker.join(5000);
+        if (worker.isAlive()) throw new AssertionError("Warning worker did not stop");
+        if (!(outcome[0] instanceof InterruptedException))
+            throw new AssertionError("Expected InterruptedException", outcome[0]);
+    }
+
+    private void warningInterruption() throws Exception {
+        ClassLoader loader = activity.getClassLoader();
+        Class<?> type = Class.forName("com.reandroid.Merger", true, loader);
+        Class<?> specs = Class.forName("com.abdurazaaqmohammed.utils.DeviceSpecsUtil", true, loader);
+        Class<?> logger = Class.forName("com.abdurazaaqmohammed.AntiSplit.main.MyAPKLogger", true, loader);
+        Object merger = type.getConstructor(File.class, specs, Activity.class,
+                android.content.res.Resources.class, logger, int.class).newInstance(
+                activity.getCacheDir(), field(activity, "deviceSpecs"), activity,
+                activity.getResources(), field(activity, "logger"), 0);
+        List<android.view.View> baseline = new ArrayList<>();
+        mainChecked(() -> baseline.addAll(windowRoots()));
+        for (boolean late : new boolean[]{false, true}) {
+            Throwable[] outcome = new Throwable[1];
+            Thread worker = warningWorker(merger, outcome);
+            worker.setDaemon(true);
+            try {
+                if (late) {
+                    mainChecked(() -> {
+                        worker.start();
+                        long deadline = android.os.SystemClock.uptimeMillis() + 5000;
+                        boolean waiting = false;
+                        while (worker.isAlive() && android.os.SystemClock.uptimeMillis() < deadline) {
+                            if (worker.getState() == Thread.State.TIMED_WAITING) {
+                                for (StackTraceElement frame : worker.getStackTrace())
+                                    if (frame.getMethodName().equals("confirmPairipWarning")) waiting = true;
+                                if (waiting) break;
+                            }
+                            Thread.yield();
+                        }
+                        if (!waiting) throw new AssertionError("Warning did not enqueue its UI callback");
+                        // Main remains occupied: the queued show callback cannot run before interruption.
+                        joinWarning(worker, outcome);
+                    });
+                } else {
+                    worker.start();
+                    boolean[] visible = {false};
+                    long deadline = android.os.SystemClock.uptimeMillis() + 10000;
+                    do {
+                        mainChecked(() -> {
+                            for (android.view.View root : windowRoots()) {
+                                if (!baseline.contains(root)) {
+                                    android.app.Dialog dialog = rootDialog(root);
+                                    if (dialog != null && dialog.isShowing()) visible[0] = true;
+                                }
+                            }
+                        });
+                        if (visible[0]) break;
+                        android.os.SystemClock.sleep(20);
+                    } while (android.os.SystemClock.uptimeMillis() < deadline);
+                    if (!visible[0]) throw new AssertionError("Warning dialog was not shown");
+                    joinWarning(worker, outcome);
+                }
+                waitForIdleSync();
+                mainChecked(() -> {
+                    for (android.view.View root : windowRoots())
+                        if (!baseline.contains(root)) throw new AssertionError("Warning left an attached window");
+                });
+            } finally {
+                worker.interrupt();
+                worker.join(5000);
+                waitForIdleSync();
+                mainChecked(() -> {
+                    for (android.view.View root : windowRoots()) {
+                        if (!baseline.contains(root)) {
+                            android.app.Dialog dialog = rootDialog(root);
+                            if (dialog != null) dialog.dismiss();
+                        }
+                    }
+                });
+                if (worker.isAlive()) {
+                    worker.interrupt();
+                    worker.join(5000);
+                    if (worker.isAlive()) throw new AssertionError("Warning worker survived cleanup");
+                }
+            }
+        }
+        report("PASS Pairip warning interruption: visible dialog dismissed; late show skipped");
+    }
+
     private void lifecycleSaves(File source) throws Exception {
         File directory = new File(output.getParentFile(), "lifecycle");
         if (!directory.mkdir()) throw new AssertionError("Cannot create lifecycle folder");
@@ -738,6 +928,8 @@ public final class MergeBatchTest extends Instrumentation {
             samePayloads(archiveOutput, metadataOutput);
             report("PASS inaccessible metadata: unreadable first archive failed; later archive saved once");
             lifecycleSaves(archiveOutput);
+            retainedCleanup(archiveOutput);
+            warningInterruption();
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;

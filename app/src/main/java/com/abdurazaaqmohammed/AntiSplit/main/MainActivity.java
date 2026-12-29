@@ -50,9 +50,13 @@ import com.github.paul035.LocaleHelper;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.color.MaterialColors;
 
+import java.io.File;
 import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -169,13 +173,32 @@ public class MainActivity extends AppCompatActivity {
             renderStatus();
         }
 
-        BackgroundTask.submit(() -> FileUtils.cleanOldJobs(getCacheDir()));
+        File cache = getCacheDir();
+        Set<File> protectedDirectories = snapshotOutputDirectories(retained);
+        BackgroundTask.submit(() -> FileUtils.cleanOldJobs(cache, protectedDirectories));
 
         if (settings.checkForUpdates)
             UpdateUtil.checkForUpdates(false, this);
 
         handleIntent(getIntent());
         retained.attach(this);
+    }
+
+    private static Set<File> snapshotOutputDirectories(ResultState state) {
+        Set<File> directories = new HashSet<>();
+        for (MergeController.MergedApk apk : state.results.snapshot())
+            protectOutputDirectory(directories, apk);
+        if (state.activeSave != null)
+            protectOutputDirectory(directories, state.activeSave.apk);
+        for (MergeController.MergedApk apk : state.saveQueue)
+            protectOutputDirectory(directories, apk);
+        return Collections.unmodifiableSet(directories);
+    }
+
+    private static void protectOutputDirectory(Set<File> directories,
+            MergeController.MergedApk apk) {
+        File parent = apk.file.getAbsoluteFile().getParentFile();
+        if (parent != null) directories.add(parent);
     }
 
     private void bindViews() {

@@ -35,6 +35,7 @@ final class MergeResults<T> {
     T current() { return files.isEmpty() ? null : files.get(selected); }
     int position() { return selected + 1; }
     int size() { return files.size(); }
+    List<T> snapshot() { return new ArrayList<>(files); }
 
     void next() {
         if (!files.isEmpty()) selected = (selected + 1) % files.size();

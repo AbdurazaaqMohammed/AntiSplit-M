@@ -14,6 +14,11 @@ public final class MergeResultsTest {
         String second = new String("base.apk");
         results.add(first);
         results.add(second);
+        java.util.List<String> snapshot = results.snapshot();
+        check(snapshot.size() == 2 && snapshot.get(0) == first && snapshot.get(1) == second,
+                "snapshot lost identity or order");
+        snapshot.clear();
+        check(results.size() == 2, "snapshot mutates retained results");
         results.saved(first, "base (1).apk");
         check(results.current() == second && results.savedName() == null, "wrong save target");
         results.next();

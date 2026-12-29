@@ -265,3 +265,22 @@ It does not change system settings or saved preferences.
   language matching, and 2,048-split traversal checks passed.
 
 The API 19–23 locale acquisition branch has not been tested on a device.
+
+## Retained cache outputs and warning cancellation
+
+Startup cleanup preserves folders used by retained results, the active save,
+and queued saves. The integration test ages an unsaved result and an orphan
+folder by 25 hours. After Activity recreation, the result must survive and the
+orphan must be removed. Android can still evict files from the app cache.
+
+The warning-dialog test interrupts a dedicated confirmation worker after the
+dialog appears and before its queued show callback runs. Both paths must end
+without leaving a new window attached. It does not run integrity detection or
+change protection behavior. Window checks use test-only framework reflection.
+
+- `build/session-reliability/cleanup-build.log`: debug assembly, debug lint,
+  and release assembly passed. Lint reported 0 errors and 491 warnings.
+- `build/session-reliability/cleanup-merge.log`: all integration checks passed
+  on API 31 x86_64 `emulator-5554`, including both cleanup and warning cases.
+- `build/session-reliability/cleanup-host/test.log`: result ownership checks
+  passed, including defensive snapshot identity, order, and isolation.

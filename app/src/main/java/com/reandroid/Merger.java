@@ -21,6 +21,7 @@ import android.net.Uri;
 import android.os.Build;
 
 import androidx.core.content.FileProvider;
+import androidx.appcompat.app.AlertDialog;
 
 import com.abdurazaaqmohammed.AntiSplit.R;
 import com.abdurazaaqmohammed.AntiSplit.main.MyAPKLogger;
@@ -50,6 +51,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class Merger {
 
@@ -237,26 +239,48 @@ public class Merger {
 
         final CountDownLatch latch = new CountDownLatch(1);
         final boolean[] proceed = {false};
-        activity.runOnUiThread(() -> {
-            try {
-                new MaterialAlertDialogBuilder(activity)
-                        .setTitle(R.string.warning)
-                        .setMessage(R.string.pairip_warning)
-                        .setCancelable(false)
-                        .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                            proceed[0] = true;
-                            latch.countDown();
-                        })
-                        .setNegativeButton(R.string.cancel, (dialog, which) -> latch.countDown())
-                        .show();
-            } catch (Exception e) {
-                latch.countDown();
-            }
-        });
+        final AtomicBoolean closed = new AtomicBoolean(false);
+        final AlertDialog[] dialogHolder = {null}; // Access only on the UI thread.
+        try {
+            activity.runOnUiThread(() -> {
+                if (closed.get() || activity.isFinishing() || activity.isDestroyed()) {
+                    latch.countDown();
+                    return;
+                }
+                try {
+                    dialogHolder[0] = new MaterialAlertDialogBuilder(activity)
+                            .setTitle(R.string.warning)
+                            .setMessage(R.string.pairip_warning)
+                            .setCancelable(false)
+                            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                                proceed[0] = true;
+                                latch.countDown();
+                            })
+                            .setNegativeButton(R.string.cancel, (dialog, which) -> latch.countDown())
+                            .setOnDismissListener(dialog -> latch.countDown())
+                            .create();
+                    if (!closed.get() && !activity.isFinishing() && !activity.isDestroyed()) {
+                        dialogHolder[0].show();
+                    } else {
+                        latch.countDown();
+                    }
+                } catch (Exception e) {
+                    latch.countDown();
+                }
+            });
 
-        if (!latch.await(PAIRIP_DIALOG_TIMEOUT_MINUTES, TimeUnit.MINUTES))
-            return false;
-        return proceed[0];
+            if (!latch.await(PAIRIP_DIALOG_TIMEOUT_MINUTES, TimeUnit.MINUTES))
+                return false;
+            return proceed[0];
+        } finally {
+            closed.set(true);
+            activity.runOnUiThread(() -> {
+                if (dialogHolder[0] != null) {
+                    dialogHolder[0].dismiss();
+                    dialogHolder[0] = null;
+                }
+            });
+        }
     }
 
     private void sanitizeManifest(ApkModule mergedModule) {
