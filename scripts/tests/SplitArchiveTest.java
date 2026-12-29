@@ -31,6 +31,8 @@ public final class SplitArchiveTest {
             run("cancel removes incomplete module", SplitArchiveTest::cancelled);
             run("malformed stored CRC", () -> malformedCrc(ZipEntry.STORED));
             run("malformed deflated CRC", () -> malformedCrc(ZipEntry.DEFLATED));
+            run("truncated end-of-central-directory", SplitArchiveTest::truncatedContainer);
+            run("corrupt compressed payload removes partial module", SplitArchiveTest::corruptPayload);
             run("standalone APK", SplitArchiveTest::standalone);
             run("empty archive", SplitArchiveTest::emptyArchive);
             run("archive without APKs", SplitArchiveTest::noApks);
@@ -144,6 +146,84 @@ public final class SplitArchiveTest {
                 throw new AssertionError("malformed CRC accepted");
             } catch (ZipException expected) {
                 checkFiles(output);
+            }
+        }
+    }
+
+    private static void truncatedContainer() throws Exception {
+        Path zip = archive("truncated-container.zip", new String[]{"base.apk"},
+                new int[]{ZipEntry.DEFLATED}, new long[]{4096});
+        try (RandomAccessFile file = new RandomAccessFile(zip.toFile(), "rw")) {
+            // This builder writes no ZIP comment. Remove half of the final EOCD record.
+            long end = file.length() - 22;
+            file.seek(end);
+            check(file.readInt() == 0x504b0506, "expected terminal EOCD");
+            file.seek(end + 20);
+            check(readU16(file) == 0, "unexpected ZIP comment");
+            file.setLength(end + 11);
+        }
+        try (SplitArchive ignored = new SplitArchive(zip.toFile())) {
+            throw new AssertionError("truncated container accepted");
+        } catch (IOException expected) { /* Constructor must reject missing EOCD bytes. */ }
+    }
+
+    private static int readU16(RandomAccessFile file) throws IOException {
+        return file.readUnsignedByte() | (file.readUnsignedByte() << 8);
+    }
+
+    private static long readU32(RandomAccessFile file) throws IOException {
+        return (long) readU16(file) | ((long) readU16(file) << 16);
+    }
+
+    private static void corruptPayload() throws Exception {
+        Path zip = archive("corrupt-payload.zip", new String[]{"first.apk", "broken.apk"},
+                new int[]{ZipEntry.STORED, ZipEntry.DEFLATED}, new long[]{17, 4096});
+        try (RandomAccessFile file = new RandomAccessFile(zip.toFile(), "rw")) {
+            long end = file.length() - 22;
+            file.seek(end);
+            check(file.readInt() == 0x504b0506, "expected EOCD for payload fixture");
+            file.seek(end + 16);
+            long central = readU32(file);
+            long record = central;
+            for (int index = 0; index < 2; index++) {
+                file.seek(record);
+                check(file.readInt() == 0x504b0102, "expected central header");
+                file.seek(record + 28);
+                int nameLength = readU16(file), extraLength = readU16(file), commentLength = readU16(file);
+                if (index == 0) { record += 46 + nameLength + extraLength + commentLength; continue; }
+                file.seek(record + 10);
+                check(readU16(file) == ZipEntry.DEFLATED, "expected compressed second entry");
+                file.seek(record + 20);
+                long compressedSize = readU32(file);
+                file.seek(record + 42);
+                long local = readU32(file);
+                file.seek(record + 46);
+                byte[] name = new byte[nameLength];
+                file.readFully(name);
+                check(new String(name, java.nio.charset.StandardCharsets.UTF_8).equals("broken.apk"), "wrong payload entry");
+                file.seek(local);
+                check(file.readInt() == 0x504b0304, "expected local header");
+                file.seek(local + 26);
+                int localNameLength = readU16(file), localExtraLength = readU16(file);
+                long payload = local + 30 + localNameLength + localExtraLength;
+                check(compressedSize > 0 && payload + compressedSize <= central, "invalid compressed payload bounds");
+                file.seek(payload);
+                int first = file.readUnsignedByte();
+                file.seek(payload);
+                // DEFLATE BTYPE=3 is reserved: force an invalid first block, not a random mutation.
+                file.write((first & ~6) | 6);
+            }
+        }
+        Path output = output("corrupt-payload-out");
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            check(archive.names().equals(Arrays.asList("first.apk", "broken.apk")), "central directory changed");
+            try {
+                archive.extract(output.toFile(), null);
+                throw new AssertionError("corrupt compressed payload accepted");
+            } catch (IOException expected) {
+                // Extraction is per module, not transactional: the completed first module remains.
+                checkFiles(output, 17);
+                check(!Files.exists(output.resolve("module_1.apk")), "partial corrupt module retained");
             }
         }
     }

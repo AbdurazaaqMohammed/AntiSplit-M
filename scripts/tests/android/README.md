@@ -663,6 +663,14 @@ Artifact commands, manifests, hashes, and dumps are under
 `build/session-reliability/clean-provenance-artifacts/`. This confirms packaging,
 not execution on API 19 or 20. A legacy-device cold launch is still required.
 
+## Truncated archive checks
+
+`build/session-reliability/truncated-archive-host/java.log` records all 16
+archive checks passing on the host with a 24 MiB heap. The new fixtures reject
+a truncated end record and an invalid compressed payload. Failed extraction
+removes the partial module but preserves an earlier completed module.
+Extraction is not transactional. These new cases have not run on Android.
+
 `build/session-reliability/clean-provenance-smoke.log` records the rebuilt debug
 APK passing the core merge smoke check on API 31 `emulator-5554`. All four outputs
 passed CRC, signature, and 16 KiB alignment checks and had identical hashes. See
