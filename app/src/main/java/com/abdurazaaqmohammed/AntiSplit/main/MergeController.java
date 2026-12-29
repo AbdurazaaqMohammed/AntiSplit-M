@@ -142,10 +142,17 @@ public final class MergeController {
             else if (mode == Mode.APK_FILES && allApks(sources))
                 mergeApkFilesInternal(sources);
             else
-                for (Uri archive : sources) {
-                    if (cancelled) return;
-                    mergeArchiveInternal(archive, excludedSplits);
-                }
+                ArchiveBatch.run(sources, archive -> {
+                    try {
+                        mergeArchiveInternal(archive, excludedSplits);
+                    } finally {
+                        deviceSpecs.release();
+                        cleanWorkingDirectory(null);
+                    }
+                }, () -> cancelled, error -> handler.post(() -> {
+                    if (!cancelled && !activity.isFinishing() && !activity.isDestroyed())
+                        listener.onMergeFailed(error);
+                }));
         } finally {
             synchronized (this) {
                 worker = null;

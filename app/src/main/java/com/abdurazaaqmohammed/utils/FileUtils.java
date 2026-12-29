@@ -27,20 +27,7 @@ public class FileUtils {
     }
 
     public static File getUnusedFile(File file) {
-        int index = 0;
-        String fullName = file.getName();
-        int dot = fullName.lastIndexOf('.');
-        String name = dot > 0 ? fullName.substring(0, dot) : fullName;
-        String extension = dot > 0 ? fullName.substring(dot + 1) : "";
-        File parent = file.getParentFile();
-        File candidate = file;
-        while (candidate.exists()) {
-            index++;
-            String newName = name.replaceFirst("_\\d+$", "") + '_' + index
-                    + (extension.isEmpty() ? "" : '.' + extension);
-            candidate = parent == null ? new File(newName) : new File(parent, newName);
-        }
-        return candidate;
+        return FileNames.getUnusedFile(file);
     }
 
     public static File getUnusedFile(String file) {
@@ -110,12 +97,7 @@ public class FileUtils {
     }
 
     public static String sanitizeFileName(String name) {
-        if (name == null)
-            return "merged.apk";
-        String sanitized = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_")
-                .replaceAll("^\\.+", "_")
-                .trim();
-        return sanitized.isEmpty() ? "merged.apk" : sanitized;
+        return FileNames.sanitizeFileName(name);
     }
 
     public static File getAntisplitMFolder() {
