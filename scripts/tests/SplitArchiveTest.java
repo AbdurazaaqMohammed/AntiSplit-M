@@ -35,6 +35,9 @@ public final class SplitArchiveTest {
             run("empty archive", SplitArchiveTest::emptyArchive);
             run("archive without APKs", SplitArchiveTest::noApks);
             run("empty APK and partial-file cleanup", SplitArchiveTest::emptyApk);
+            run("2048 APK boundary and non-APK entries", SplitArchiveTest::entryLimitAccepted);
+            run("2049 APKs rejected repeatedly", SplitArchiveTest::entryLimitRejected);
+            run("exact duplicate APK names rejected", SplitArchiveTest::duplicateNames);
             run("96 MiB bounded streaming", SplitArchiveTest::large);
             System.out.println("PASS: " + passed + " tests; max heap="
                     + Runtime.getRuntime().maxMemory() + " bytes");
@@ -187,6 +190,99 @@ public final class SplitArchiveTest {
         }
         checkFiles(output, LARGE_SIZE);
         System.out.println("  streamed and verified " + LARGE_SIZE + " uncompressed bytes");
+    }
+
+    private static Path countedArchive(String name, int count) throws Exception {
+        String[] names = new String[count + 3];
+        int[] methods = new int[names.length];
+        long[] sizes = new long[names.length];
+        for (int i = 0; i < count; i++) {
+            names[i] = "nested/module_" + i + ".apk";
+            methods[i] = ZipEntry.STORED;
+            sizes[i] = 1;
+        }
+        names[count] = "metadata.json";
+        names[count + 1] = "notes.txt";
+        names[count + 2] = "directory.apk/";
+        Arrays.fill(methods, count, methods.length, ZipEntry.STORED);
+        return archive(name, names, methods, sizes);
+    }
+
+    private static void entryLimitAccepted() throws Exception {
+        Path zip = countedArchive("limit-2048.zip", 2048);
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            List<String> names = archive.names();
+            check(names.size() == 2048, "non-APK entries counted toward limit");
+            for (int i = 0; i < names.size(); i++)
+                check(names.get(i).equals("nested/module_" + i + ".apk"), "boundary entry order: " + i);
+        }
+    }
+
+    private static void entryLimitRejected() throws Exception {
+        Path zip = countedArchive("limit-2049.zip", 2049);
+        for (int attempt = 0; attempt < 8; attempt++)
+            expectOpenProblem(zip, SplitArchive.Problem.TOO_MANY);
+        moveAndDelete(zip);
+        // A bounded reopen/cleanup check, not a claim about descriptor counts.
+        entryLimitAccepted();
+    }
+
+    private static void duplicateNames() throws Exception {
+        Path zip = archive("duplicate.zip", new String[]{"same/a.apk", "same/b.apk"},
+                new int[]{ZipEntry.STORED, ZipEntry.STORED}, new long[]{17, 31});
+        byte[] second = "same/b.apk".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] first = "same/a.apk".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int local = 0, central = 0;
+        try (RandomAccessFile file = new RandomAccessFile(zip.toFile(), "rw")) {
+            // Patch only filename fields in the second local and central headers.
+            for (long offset = 0; offset + 46 + second.length <= file.length(); offset++) {
+                file.seek(offset);
+                int signature = file.readInt();
+                int header = signature == 0x504b0304 ? 30 : signature == 0x504b0102 ? 46 : 0;
+                if (header == 0) continue;
+                file.seek(offset + (header == 30 ? 26 : 28));
+                int length = file.readUnsignedByte() | (file.readUnsignedByte() << 8);
+                if (length != second.length) continue;
+                byte[] name = new byte[length];
+                file.seek(offset + header);
+                file.readFully(name);
+                if (!Arrays.equals(name, second)) continue;
+                file.seek(offset + header);
+                file.write(first);
+                if (header == 30) local++; else central++;
+            }
+        }
+        check(local == 1 && central == 1, "duplicate filename header patch count");
+        // Read local records sequentially: ZipFile.getInputStream may look up
+        // duplicate names instead of preserving the enumerated entry identity.
+        try (java.util.zip.ZipInputStream verify = new java.util.zip.ZipInputStream(Files.newInputStream(zip))) {
+            for (long size : new long[]{17, 31}) {
+                ZipEntry entry = verify.getNextEntry();
+                check(entry != null, "missing duplicate fixture entry");
+                check(entry.getName().equals("same/a.apk"), "duplicate fixture name");
+                CRC32 crc = new CRC32();
+                long bytes = 0;
+                int value;
+                while ((value = verify.read()) != -1) { crc.update(value); bytes++; }
+                verify.closeEntry();
+                check(bytes == size && crc.getValue() == expectedCrc(size), "duplicate fixture payload");
+            }
+            check(verify.getNextEntry() == null, "extra duplicate fixture entry");
+        }
+        for (int attempt = 0; attempt < 8; attempt++) {
+            try (SplitArchive ignored = new SplitArchive(zip.toFile())) {
+                throw new AssertionError("duplicate APK names accepted");
+            } catch (ZipException expected) { /* Exact duplicate names must fail at construction. */ }
+        }
+        moveAndDelete(zip);
+        entryLimitAccepted();
+    }
+
+    private static void moveAndDelete(Path path) throws IOException {
+        Path moved = path.resolveSibling(path.getFileName() + ".closed");
+        Files.move(path, moved);
+        Files.delete(moved);
+        check(!Files.exists(path) && !Files.exists(moved), "failed-constructor fixture cleanup");
     }
 
     private static Path archive(String name, String[] names, int[] methods, long[] sizes)

@@ -528,3 +528,19 @@ installation afterward. It did not launch the app or its synthetic native marker
 
 This establishes installability for the generated code-free sample, not for
 every merged app or device.
+
+## Archive entry boundaries
+
+`SplitArchiveTest` accepts exactly 2,048 APK entries and rejects 2,049. Non-APK
+entries do not count toward the limit. Generated duplicate-name ZIPs must fail
+before extraction. Repeated failure checks also remove their own fixtures;
+rename and deletion alone do not establish descriptor counts.
+
+`build/session-reliability/archive-boundaries-host/java.log` records all 14
+host checks passing with a 24 MiB heap, including 96 MiB streaming.
+
+`build/session-reliability/archive-boundaries-device/device.log` records the
+first 13 checks passing on API 31 `emulator-5554`. The Android run then stopped
+at the heap-limit assertion: `app_process` did not establish the requested
+24 MiB limit. The 96 MiB low-heap streaming claim is host-only. The assertion
+was not relaxed, and no production code changed.
