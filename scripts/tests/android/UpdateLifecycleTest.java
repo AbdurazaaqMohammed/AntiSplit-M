@@ -86,6 +86,80 @@ public final class UpdateLifecycleTest {
             main(instrumentation, () -> call(retained[0], "setPendingRequest", new Class<?>[]{request}, previous[0]));
         }
         main(instrumentation, () -> checkState(loader, type, request, pending));
+        main(instrumentation, () -> checkDownloadReceiver(activities.current(), loader, type));
+    }
+
+    private static void checkDownloadReceiver(Activity activity, ClassLoader loader, Class<?> type) throws Exception {
+        Queue worker = new Queue();
+        Queue ui = new Queue();
+        Object state = type.getConstructor(Executor.class, Executor.class).newInstance(worker, ui);
+        Class<?> readerType = Class.forName(type.getName() + "$StatusReader", true, loader);
+        Class<?> listenerType = Class.forName(type.getName() + "$Listener", true, loader);
+        Class<?> outcomeType = Class.forName(type.getName() + "$Outcome", true, loader);
+        Object[] outcome = {outcomeType.getMethod("pending").invoke(null)};
+        int[] counts = new int[3]; // queries, ready, failed
+        Uri uri = Uri.parse("content://regression/receiver-update");
+        Object listener = Proxy.newProxyInstance(loader, new Class<?>[]{listenerType}, (proxy, method, args) -> {
+            if (method.getName().equals("ready")) {
+                if (!uri.equals(args[0]) || ((Number) call(state, "getDownloadId", new Class<?>[0])).longValue() > 0)
+                    throw new AssertionError("Receiver delivered wrong URI or unconsumed tracking");
+                counts[1]++;
+            } else if (method.getName().equals("failed")) counts[2]++;
+            else throw new AssertionError("Unexpected receiver listener callback");
+            return null;
+        });
+        Object reader = Proxy.newProxyInstance(loader, new Class<?>[]{readerType}, (proxy, method, args) -> {
+            if (!method.getName().equals("read") || !Long.valueOf(42).equals(args[0]))
+                throw new AssertionError("Receiver queried an untracked download");
+            counts[0]++;
+            return outcome[0];
+        });
+        Field stateField = activity.getClass().getDeclaredField("updateState");
+        Field readerField = activity.getClass().getDeclaredField("updateStatusReader");
+        Field foregroundField = activity.getClass().getDeclaredField("updateForeground");
+        stateField.setAccessible(true);
+        readerField.setAccessible(true);
+        foregroundField.setAccessible(true);
+        Object originalState = stateField.get(activity);
+        Object originalReader = readerField.get(activity);
+        Object originalForeground = foregroundField.get(activity);
+        android.content.BroadcastReceiver receiver = (android.content.BroadcastReceiver) field(activity, "downloadReceiver");
+        try {
+            stateField.set(activity, state);
+            readerField.set(activity, reader);
+            foregroundField.set(activity, true);
+            call(state, "attach", new Class<?>[]{listenerType}, listener);
+            call(state, "trackDownload", new Class<?>[]{long.class}, 42L);
+            String action = android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE;
+            String extra = android.app.DownloadManager.EXTRA_DOWNLOAD_ID;
+            receiver.onReceive(activity, new android.content.Intent(action));
+            receiver.onReceive(activity, new android.content.Intent(action).putExtra(extra, 0L));
+            receiver.onReceive(activity, new android.content.Intent(action).putExtra(extra, 43L));
+            if (!worker.tasks.isEmpty() || !ui.tasks.isEmpty() || counts[0] != 0)
+                throw new AssertionError("Unmatched completion scheduled a query");
+            android.content.Intent tracked = new android.content.Intent(action).putExtra(extra, 42L);
+            receiver.onReceive(activity, tracked);
+            if (worker.tasks.size() != 1) throw new AssertionError("Tracked completion did not schedule one query");
+            worker.drain(); ui.drain();
+            if (counts[0] != 1 || counts[1] != 0 || counts[2] != 0
+                    || ((Number) call(state, "getDownloadId", new Class<?>[0])).longValue() != 42
+                    || !worker.tasks.isEmpty() || !ui.tasks.isEmpty())
+                throw new AssertionError("Pending receiver query consumed tracking or installed");
+            outcome[0] = outcomeType.getMethod("ready", Uri.class).invoke(null, uri);
+            receiver.onReceive(activity, tracked);
+            if (worker.tasks.size() != 1) throw new AssertionError("Second completion did not schedule one fresh query");
+            worker.drain(); ui.drain();
+            receiver.onReceive(activity, tracked);
+            if (counts[0] != 2 || counts[1] != 1 || counts[2] != 0
+                    || ((Number) call(state, "getDownloadId", new Class<?>[0])).longValue() > 0
+                    || !worker.tasks.isEmpty() || !ui.tasks.isEmpty())
+                throw new AssertionError("Receiver replay queried or delivered more than once");
+        } finally {
+            stateField.set(activity, originalState);
+            readerField.set(activity, originalReader);
+            foregroundField.set(activity, originalForeground);
+            call(state, "detach", new Class<?>[]{listenerType}, listener);
+        }
     }
 
     private static void checkState(ClassLoader loader, Class<?> type, Class<?> request, Object pending) throws Exception {

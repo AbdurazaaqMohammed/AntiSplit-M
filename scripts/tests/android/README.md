@@ -493,3 +493,38 @@ outside these fixtures.
   coalesced completion triggers. Preferences were restored exactly.
 - `build/session-reliability/update-lifecycle-parser.log`: all 49 offline parser
   checks passed.
+
+## Download completion broadcasts
+
+On API 33 and later, the download receiver allows delivery from DownloadProvider,
+which can run outside the system UID. A broadcast is only a query trigger: its ID
+must match the tracked download, and DownloadManager must confirm completion.
+
+The receiver fixture invokes the real callback with fake status queries. Missing,
+zero, and unrelated IDs must do nothing. A matching pending download must not
+install. Completion is delivered once, and replay must do nothing.
+
+API 31 exercises callback validation, not API 33 registration or cross-UID
+delivery. The newer-platform behavior is supported by Android broadcast guidance
+and Android 13 DownloadProvider source; it still needs an API 33+ runtime check.
+
+Sources: [Android broadcast guidance](https://developer.android.com/develop/background-work/background-tasks/broadcasts)
+and the [Android 13 DownloadProvider manifest](https://android.googlesource.com/platform/packages/providers/DownloadProvider/+/android-13.0.0_r1/AndroidManifest.xml).
+
+- `build/session-reliability/receiver-build.log`: debug and release assembly and
+  debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/receiver-merge.log`: all integration checks passed
+  on API 31 `emulator-5554`, including receiver ID and status-query validation.
+  Preference bytes and backup-file absence were restored exactly.
+
+## Merged fixture installation
+
+`build/session-reliability/merged-install-check/commands.log` records installation
+of a locally generated merged feature APK on API 31 `emulator-5554`. Signature
+and alignment checks passed. Android installed one `base.apk`, with
+`splits=[base]` and version 1.0. The feature resource marker remained present.
+The test refused to replace an existing fixture package and removed its own
+installation afterward. It did not launch the app or its synthetic native marker.
+
+This establishes installability for the generated code-free sample, not for
+every merged app or device.

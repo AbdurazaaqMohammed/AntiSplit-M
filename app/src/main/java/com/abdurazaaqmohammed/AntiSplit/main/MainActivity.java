@@ -603,8 +603,10 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
         retained.attach(this);
         if (!receiverRegistered) {
             IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+            // DownloadProvider can send from a privileged UID other than the system UID.
+            // The receiver validates the tracked ID, then queries DownloadManager.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-                registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                registerReceiver(downloadReceiver, filter, Context.RECEIVER_EXPORTED);
             else
                 registerReceiver(downloadReceiver, filter);
             receiverRegistered = true;
