@@ -630,3 +630,22 @@ the merge path. Filename selection cannot establish the contents of every split.
 - `build/session-reliability/universal-density/device.log`: focused selection
   and merged-resource checks passed on API 31 `emulator-5554`. Preferences were
   restored exactly; temporary test packages were removed.
+
+## Core merge smoke test
+
+Run the short merge check after building the debug APK:
+
+```powershell
+& ./scripts/tests/android/run-merge-regression.ps1 -SkipBuild -TestMode MergeSmoke
+```
+
+It checks archive merging, continued processing after a malformed archive,
+selected file APKs, and FileProvider APKs. All four outputs must preserve the
+fixture payload and resolve its resources. This mode requires
+`PASS core merge smoke checks`; it does not run the full lifecycle suite.
+
+`build/session-reliability/merge-smoke-device.log` records a passing run on
+API 31 `emulator-5554`. All four outputs passed ZIP CRC, signature, and
+`zipalign -c -P 16 4` checks and had identical SHA-256 hashes. Output evidence is
+in `build/session-reliability/merge-smoke-output-check/verification.log`.
+Preference bytes and backup-file absence were restored exactly.

@@ -1443,6 +1443,31 @@ public final class MergeBatchTest extends Instrumentation {
         }
     }
 
+    private void coreMergeSmoke(File first, File bad, File last) throws Exception {
+        merge(first);
+        checkOutputs(1);
+        checkStatus("apk_saved");
+        File expected = latestOutput();
+        report("PASS smoke archive: signed output, resources and native payload verified");
+        merge(bad, last);
+        checkOutputs(2);
+        checkStatus("expressive_finished_errors");
+        samePayloads(expected, latestOutput());
+        report("PASS smoke broken-valid: valid archive saved after failure");
+        File[] apks = standalone(first);
+        merge(apks);
+        checkOutputs(3);
+        checkStatus("apk_saved");
+        samePayloads(expected, latestOutput());
+        report("PASS smoke selected file APKs: signed output verified");
+        mergeUris(providerUris(apks));
+        checkOutputs(4);
+        checkStatus("apk_saved");
+        samePayloads(expected, latestOutput());
+        report("PASS smoke selected content APKs: signed output verified");
+        report("OUTPUT_DIRECTORY=" + output.getPath());
+    }
+
     @Override public void onStart() {
         Bundle result = new Bundle();
         Object settings = null;
@@ -1451,7 +1476,7 @@ public final class MergeBatchTest extends Instrumentation {
         int code = Activity.RESULT_CANCELED;
         try {
             if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode) && !"UriSave".equals(testMode)
-                    && !"DensitySelection".equals(testMode))
+                    && !"DensitySelection".equals(testMode) && !"MergeSmoke".equals(testMode))
                 throw new IllegalArgumentException("Unknown testMode: " + testMode);
             Intent launch = new Intent().setClassName(getTargetContext().getPackageName(),
                     "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(
@@ -1490,6 +1515,12 @@ public final class MergeBatchTest extends Instrumentation {
             File first = fixture("First.apks", true);
             File bad = fixture("Broken.apks", false);
             File last = fixture("Last.apks", true);
+            if ("MergeSmoke".equals(testMode)) {
+                coreMergeSmoke(first, bad, last);
+                result.putString("stream", "PASS core merge smoke checks\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             merge(first, bad, last);
             checkOutputs(2);
             checkStatus("expressive_finished_errors");

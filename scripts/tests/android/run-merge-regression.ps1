@@ -5,7 +5,7 @@ param(
     [switch]$SkipBuild,
     [switch]$FixtureSetupOnly,
     [ValidateRange(1, 86400)][int]$InstrumentationTimeoutSeconds = 300,
-    [ValidateSet('All', 'ErrorPresentation', 'UriSave', 'DensitySelection')][string]$TestMode = 'All'
+    [ValidateSet('All', 'ErrorPresentation', 'UriSave', 'DensitySelection', 'MergeSmoke')][string]$TestMode = 'All'
 )
 
 # Run from Windows with a JDK on PATH. This installs the debug app and a test APK.
@@ -234,7 +234,7 @@ function Invoke-MergeInstrumentation {
         "instrumentation exit=$($client.ExitCode), outputDrained=$drained ; finished=$([DateTime]::UtcNow.ToString('o'))" |
             Add-Content -Encoding UTF8 "$dir/instrumentation-command.log"
         if ($client.ExitCode -ne 0 -or -not $drained) { throw "Instrumentation client failed or output did not drain. See $dir/instrumentation-command.log" }
-        $expectedMarker = if ($TestMode -eq 'ErrorPresentation') { '^PASS error presentation checks$' } elseif ($TestMode -eq 'UriSave') { '^PASS uri save checks$' } elseif ($TestMode -eq 'DensitySelection') { '^PASS density selection checks$' } else { '^PASS all merge/save integration checks$' }
+        $expectedMarker = if ($TestMode -eq 'ErrorPresentation') { '^PASS error presentation checks$' } elseif ($TestMode -eq 'UriSave') { '^PASS uri save checks$' } elseif ($TestMode -eq 'DensitySelection') { '^PASS density selection checks$' } elseif ($TestMode -eq 'MergeSmoke') { '^PASS core merge smoke checks$' } else { '^PASS all merge/save integration checks$' }
         if (-not (Select-String -Quiet -Path "$dir/device-test.log" -Pattern $expectedMarker)) {
             throw "Device regression failed. See $dir/device-test.log"
         }
