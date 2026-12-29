@@ -100,6 +100,14 @@ public final class MergeBatchTest extends Instrumentation {
                 throw new AssertionError("Invalid output name: " + file);
             try (ZipFile zip = new ZipFile(file)) {
                 if (zip.getEntry("AndroidManifest.xml") == null) throw new AssertionError("Missing manifest");
+                ZipEntry library = zip.getEntry("lib/x86_64/libregression.so");
+                if (library == null || library.getMethod() != ZipEntry.STORED
+                        || library.getSize() != 256 * 1024) throw new AssertionError("Native library metadata");
+                try (InputStream in = zip.getInputStream(library)) {
+                    for (int i = 0; i < 256 * 1024; i++)
+                        if (in.read() != i % 251) throw new AssertionError("Native library payload");
+                    if (in.read() != -1) throw new AssertionError("Native library size");
+                }
             }
         }
     }

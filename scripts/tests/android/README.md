@@ -4,10 +4,11 @@ Run these commands from the repository root in PowerShell:
 
 ```powershell
 & ./scripts/tests/android/run-input-regression.ps1
+& ./scripts/tests/android/run-writer-regression.ps1 -SkipBuild
 & ./scripts/tests/android/run-merge-regression.ps1 -SkipBuild
 ```
 
-Both scripts use `emulator-5554` by default. Set `-Serial` or `-Sdk` if needed.
+These scripts use `emulator-5554` by default. Set `-Serial` or `-Sdk` if needed.
 They require a JDK, SDK platform 36, and build-tools 36.0.0. `-SkipBuild` uses
 the existing debug APK and its compiled Java classes. Run a build first after
 production-code changes.
@@ -31,12 +32,26 @@ cancellation while a provider blocks inside an open or read call.
 ## App integration
 
 The merge script installs the debug app and a temporary instrumentation APK.
-It generates code-free base/config APKs locally. It runs signed archive merges,
+It generates code-free base/config APKs locally, with a compressed synthetic
+native-library payload. The payload is not executable native code.
+It runs signed archive merges,
 continues past invalid archives, checks output-name collisions and long Unicode
 suffixes, and merges standalone APKs through file and FileProvider URIs.
 It compares non-signature output payloads between the archive and standalone
 paths. The FileProvider check forbids cache copies when opening whole inputs.
 It restores the storage app-op and removes its instrumentation APK afterward.
+
+## Writer conversion
+
+The writer script runs `NativeStoreTest` and `ArchiveWriteTest` on Android with
+`app_process`. It needs API 26 or later because the test harness uses
+`java.nio.file.Files`; this is not a new app runtime requirement.
+It checks native-library conversion, 16 KiB alignment, data-descriptor policies,
+CRC and size errors, malformed and truncated DEFLATE data, cancellation,
+cleanup, unchanged raw copies, and byte/stream writer fallback behavior.
+It also converts a 48 MiB payload. Host execution with a 24 MiB heap establishes
+bounded-memory behavior; the Android runner does not impose that heap limit.
+Reports are under `build/writer-regression/<GUID>/`.
 
 The script writes `build/merge-integration/device-test.log`. Its output names
 the private device folder that contains the fixtures and merged APKs. User
@@ -60,3 +75,25 @@ The input tests and app integration checks passed on API 31 x86_64
 
 These generated fixtures do not establish correctness for every APK, physical
 ARM-device performance, API 19 runtime behavior, or end-to-end merge speed.
+
+### Native-library conversion follow-up
+
+The native-library change passed these additional checks:
+
+- `build/writer-regression/d3aabe20c1414d6ab0291654cd3317ad/`: 121 native
+  conversion checks and the existing archive writer checks passed on Android.
+- `build/native-final-host.log`: native conversion, archive writing, and DEX
+  merging checks passed with a 24 MiB heap.
+- `build/merge-integration/device-test.log`: signed merges passed with the
+  compressed native-library fixture. Fixture payload bytes and STORED output
+  methods were checked for every merged APK.
+- `build/native-output-check/verification.log`: three outputs passed v1/v2/v3
+  signature verification. They also passed `zipalign -c -P 16 4`.
+- `build/native-build.log`: debug assembly passed.
+- `build/native-release-check.log`: debug lint and release assembly passed.
+  Lint reported 0 errors and 491 warnings.
+
+The file writer rejects malformed direct conversions but can leave a partial
+destination on failure. It closes the output and removes its temporary file;
+it does not provide atomic output publication. ZIP64-sized native entries and
+custom transforming source wrappers retain the existing buffered path.

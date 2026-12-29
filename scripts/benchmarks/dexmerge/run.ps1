@@ -3,6 +3,7 @@ param(
     [string]$CandidateApk = 'app/build/outputs/apk/debug/app-debug.apk',
     [string]$Sdk = "$env:LOCALAPPDATA/Android/Sdk",
     [string]$Serial = 'emulator-5554',
+    [ValidateSet('DexMergeBench', 'NativeStoreBench')][string]$Benchmark = 'DexMergeBench',
     [int]$Warmups = 2,
     [int]$Trials = 5
 )
@@ -22,8 +23,9 @@ try {
     if ($Trials -lt 1 -or $Warmups -lt 0) { throw 'Invalid round counts' }
     $baseline = (Resolve-Path $BaselineApk).Path
     $candidate = (Resolve-Path $CandidateApk).Path
-    & javac --release 8 -Xlint:-options -encoding UTF-8 -cp "$classes;$android" -d "$build/classes" "$PSScriptRoot/DexMergeBench.java"; Check
-    & "$bt/d8.bat" --min-api 21 --lib $android --classpath $candidate --output "$build/dex" "$build/classes/DexMergeBench.class"; Check
+    & javac --release 8 -Xlint:-options -encoding UTF-8 -cp "$classes;$android" -d "$build/classes" "$PSScriptRoot/$Benchmark.java"; Check
+    & jar cf "$build/bench-classes.jar" -C "$build/classes" .; Check
+    & "$bt/d8.bat" --min-api 21 --lib $android --classpath $candidate --output "$build/dex" "$build/bench-classes.jar"; Check
     & jar cf "$build/bench.jar" -C "$build/dex" classes.dex; Check
     & $adb -s $Serial shell "mkdir -p '$remote/baseline' '$remote/candidate'"; Check
     & $adb -s $Serial push "$build/bench.jar" "$remote/bench.jar"; Check
@@ -35,9 +37,14 @@ try {
     foreach ($pair in 1..2) {
         $order = if ($pair -eq 1) { @('baseline', 'candidate') } else { @('candidate', 'baseline') }
         foreach ($variant in $order) {
-            & $adb -s $Serial shell "CLASSPATH='$remote/bench.jar`:$remote/$variant.apk' app_process /system/bin DexMergeBench '$remote/$variant' $Warmups $Trials" | Tee-Object "$build/$variant-$pair.log"; Check
-            if (-not (Select-String -Quiet "$build/$variant-$pair.log" -Pattern '^PASS all output payload')) { throw 'Benchmark validation failed' }
-            if ($variant -eq 'candidate' -and -not (Select-String -Quiet "$build/$variant-$pair.log" -Pattern 'methods=0,0,8$')) { throw 'Candidate changed DEX compression policy' }
+            & $adb -s $Serial shell "CLASSPATH='$remote/bench.jar`:$remote/$variant.apk' app_process /system/bin $Benchmark '$remote/$variant' $Warmups $Trials" | Tee-Object "$build/$variant-$pair.log"; Check
+            if (-not (Select-String -Quiet "$build/$variant-$pair.log" -Pattern '^PASS all ')) { throw 'Benchmark validation failed' }
+            if ($Benchmark -eq 'DexMergeBench' -and $variant -eq 'candidate' -and -not (Select-String -Quiet "$build/$variant-$pair.log" -Pattern 'methods=0,0,8$')) { throw 'Candidate changed DEX compression policy' }
+            if ($Benchmark -eq 'NativeStoreBench' -and $variant -eq 'candidate' -and -not (Select-String -Quiet "$build/$variant-$pair.log" -Pattern '^temporary_payload_bytes=0$')) { throw 'Candidate buffered native payloads' }
+        }
+        if ($Benchmark -eq 'NativeStoreBench') {
+            & $adb -s $Serial shell "cmp '$remote/baseline/stored.zip' '$remote/candidate/stored.zip'"; Check
+            'PASS baseline/candidate output bytes match' | Tee-Object "$build/comparison-$pair.log"
         }
     }
     Write-Output "Artifacts: $build"

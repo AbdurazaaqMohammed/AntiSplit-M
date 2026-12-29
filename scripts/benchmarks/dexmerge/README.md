@@ -70,3 +70,46 @@ The baseline APK SHA-256 is
 `BAA1F1B41728C2B19136CC2B67D37B137EFEC3D524AB34BB284EED7C9D3041EA`.
 The candidate APK SHA-256 is
 `06F2BFAF367115F5F156AF8D3D04D18A00AF608E18B4CA594A1D0ED5FE43A359`.
+
+## Compressed native-library conversion
+
+The same runner can measure DEFLATED-to-STORED conversion:
+
+```powershell
+& ./scripts/benchmarks/dexmerge/run.ps1 -Benchmark NativeStoreBench -BaselineApk build/native-benchmark/baseline.apk
+```
+
+Save the baseline APK before rebuilding the candidate. This workload generates
+two compressed 12 MiB `.so` entries: one has deterministic random bytes; the
+other repeats a 512-byte block. Neither is an executable library. Each round
+loads fresh modules, forces native libraries to STORED through the normal
+`ApkModule` write path, writes the output, and closes the module.
+
+Outside timing, it compares every payload byte, size and CRC, and checks 16 KiB
+alignment. After each pair, the runner compares complete output files. A header
+callback samples writer temporary-file sizes inside timing. Both variants pay
+that diagnostic cost. The candidate must report zero temporary payload bytes.
+An empty temporary file can still exist. This is not a disk-write or durability
+counter. The expected saving is the uncompressed temporary write and reread,
+not decompression. The same warm-cache and end-to-end limits apply.
+
+### Recorded native-library result
+
+On API 31 x86_64 `emulator-5554`, the command above produced:
+
+| Alternating pair | Baseline median ms | Candidate median ms |
+| --- | ---: | ---: |
+| 1 | 212.077 | 84.189 |
+| 2 | 195.044 | 70.703 |
+
+Baseline revision: `4ff73cd`. All 28 rounds passed payload byte, size, CRC, and
+alignment checks. Both complete output comparisons passed. Output size stayed
+25,198,767 bytes. Sampled temporary payload size fell from 25,165,824 bytes to
+zero. This synthetic workload ran about 2.5 to 2.8 times faster; this is not an
+end-to-end speedup claim.
+
+Local logs: `build/dex-benchmark/816f205c965e4ceb9586fa64ea83f4c8/`.
+Candidate APK SHA-256:
+`868C610B3413740E8F2BBBF2DE4A96757A9684ADF7CD9E85866B28C92933E6A7`.
+D8 warned that the benchmark's HeaderInterceptor classpath definition was
+missing. Compilation and all device executions completed successfully.

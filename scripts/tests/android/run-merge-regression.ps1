@@ -29,6 +29,19 @@ try {
         & "$bt/aapt.exe" package -f -M "$dir/AndroidManifest.xml" -I $android -F "$dir/modules/$name.apk"
         Check
     }
+    # Exercise compressed native input through merge, direct STORED writing, and signing.
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::Open("$dir/modules/config.en.apk", [IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $entry = $zip.CreateEntry('lib/x86_64/libregression.so', [IO.Compression.CompressionLevel]::Optimal)
+        $stream = $entry.Open()
+        try {
+            $payload = New-Object byte[] (256 * 1024)
+            for ($i = 0; $i -lt $payload.Length; $i++) { $payload[$i] = [byte]($i % 251) }
+            $stream.Write($payload, 0, $payload.Length)
+        } finally { $stream.Dispose() }
+    } finally { $zip.Dispose() }
     Compress-Archive -Force -Path "$dir/modules/base.apk", "$dir/modules/config.en.apk" -DestinationPath "$dir/Sample.zip"
     Move-Item -Force "$dir/Sample.zip" "$dir/assets/Sample.apks"
     @'
