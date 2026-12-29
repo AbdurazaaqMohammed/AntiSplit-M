@@ -134,6 +134,12 @@ public final class MergeBatchTest extends Instrumentation {
             String marker = language.equals("de") ? "default-marker" : language + "-marker";
             if (!marker.equals(resources.getString(0x7f010008)))
                 throw new AssertionError("Missing locale configuration: " + language);
+            for (int i = 0; i < 8; i++) {
+                int id = 0x7f020000 + i;
+                if (!("sparse_" + i).equals(resources.getResourceEntryName(id))
+                        || !("sparse-value-" + i).equals(resources.getString(id)))
+                    throw new AssertionError("Sparse resource changed: " + language + ":" + i);
+            }
         }
     }
 

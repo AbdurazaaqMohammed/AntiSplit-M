@@ -220,6 +220,10 @@ public class EntryItemList extends OffsetBlockList<Entry> implements JSONConvert
 
     public void merge(EntryItemList itemList) {
         if (itemList != null && itemList != this) {
+            if (isSparse() && mergeSparse(itemList)) {
+                buildOffsetList();
+                return;
+            }
             int capacity;
             if (this.isSparse()) {
                 capacity = itemList.size();
@@ -235,6 +239,81 @@ public class EntryItemList extends OffsetBlockList<Entry> implements JSONConvert
             }
             buildOffsetList();
         }
+    }
+
+    private boolean mergeSparse(EntryItemList source) {
+        int size = size();
+        EntryItemOffsetList offsets = getOffsetReferenceList();
+        if (offsets.size() != size) {
+            return false;
+        }
+        // IDs depend on the offsets and entry indices. Snapshot them before
+        // changing either list, and leave malformed ordering to the old path.
+        int[] ids = new int[size];
+        for (int i = 0; i < size; i++) {
+            int id = getEntryId(i);
+            if (id < 0 || id > 0xffff || (i != 0 && id <= ids[i - 1])) {
+                return false;
+            }
+            ids[i] = id;
+        }
+        Entry[] incoming = new Entry[source.size()];
+        int[] incomingIds = new int[incoming.length];
+        int count = 0;
+        Iterator<Entry> iterator = source.iterator(true);
+        while (iterator.hasNext()) {
+            Entry entry = iterator.next();
+            int id = entry.getId();
+            if (id < 0 || id > 0xffff || (count != 0 && id <= incomingIds[count - 1])) {
+                return false;
+            }
+            incomingIds[count] = id;
+            incoming[count++] = entry;
+        }
+        if (count == 0) {
+            return true;
+        }
+        int length = size + count;
+        int left = 0;
+        for (int right = 0; right < count; right++) {
+            int id = incomingIds[right];
+            while (left < size && ids[left] < id) {
+                left++;
+            }
+            if (left < size && ids[left] == id) {
+                length--;
+            }
+        }
+        Entry[] entries = new Entry[length];
+        int[] mergedIds = new int[length];
+        int[] targets = new int[count];
+        left = 0;
+        int right = 0;
+        for (int i = 0; i < length; i++) {
+            if (right == count || (left < size && ids[left] < incomingIds[right])) {
+                mergedIds[i] = ids[left];
+                entries[i] = get(left++);
+            } else {
+                int id = incomingIds[right];
+                mergedIds[i] = id;
+                targets[right++] = i;
+                if (left < size && ids[left] == id) {
+                    entries[i] = get(left++);
+                }
+            }
+        }
+        offsets.setSize(length);
+        for (int i = 0; i < length; i++) {
+            offsets.get(i).setIdx(mergedIds[i]);
+        }
+        // Retain destination objects, including null entries. New slots get new
+        // Entry objects; source objects and their string references stay owned
+        // by the source table.
+        setElements(entries);
+        for (int i = 0; i < count; i++) {
+            entries[targets[i]].merge(incoming[i]);
+        }
+        return true;
     }
     @Override
     public JSONArray toJson() {

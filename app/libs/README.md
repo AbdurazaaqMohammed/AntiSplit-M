@@ -49,6 +49,11 @@ range. Existing app ZIP writer changes remain in place.
 - Native library storage/alignment behavior and zero-copy archive handling.
 - Parsed-block release after each module merge, deferred table refresh, and
   reduced alias-map allocation.
+- Merge-local resource configuration indexes for cold-cache merges. Existing
+  caches keep their original lookup and mutation behavior.
+- Bulk sparse-entry merging for sorted, unique IDs. The merge retains
+  destination entries and copies source values through the existing entry API.
+  Duplicate or unsorted IDs use the original insertion path.
 - Other existing app-specific changes are retained; this update does not
   replace the existing source tree with the release tag.
 - ApkBundle.getBaseModule now selects a manifest without a split marker even

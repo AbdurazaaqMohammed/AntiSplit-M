@@ -404,9 +404,45 @@ public class TypeBlockArray extends BlockArray<TypeBlock>
     public void merge(TypeBlockArray typeBlockArray) {
         if (typeBlockArray != null && typeBlockArray != this) {
             int size = typeBlockArray.size();
+            if (size == 0) {
+                return;
+            }
+            // A pre-existing cache can contain stale misses after config edits.
+            // Keep that lookup behavior; index only a fresh merge snapshot.
+            if (mQualifiersMap != null) {
+                for (int i = 0; i < size; i++) {
+                    TypeBlock typeBlock = typeBlockArray.get(i);
+                    getOrCreate(typeBlock.getResConfig()).merge(typeBlock);
+                }
+                return;
+            }
+            Map<String, TypeBlock> qualifiers = new HashMap<>(size());
+            Map<ResConfig, TypeBlock> configs = new HashMap<>(size());
+            for (TypeBlock typeBlock : listItems()) {
+                // Qualifier lookup chooses the last duplicate; raw lookup the first.
+                qualifiers.put(typeBlock.getQualifiers(), typeBlock);
+                ResConfig config = typeBlock.getResConfig();
+                if (!configs.containsKey(config)) {
+                    configs.put(config, typeBlock);
+                }
+            }
             for (int i = 0; i < size; i++) {
                 TypeBlock typeBlock = typeBlockArray.get(i);
-                TypeBlock exist = getOrCreate(typeBlock.getResConfig());
+                ResConfig config = typeBlock.getResConfig();
+                // Match the old cache lifetime: creation clears it, the next
+                // lookup rebuilds it. Entry merging does not change configs.
+                mQualifiersMap = qualifiers;
+                TypeBlock exist = qualifiers.get(config.getQualifiers());
+                if (exist == null) {
+                    exist = configs.get(config);
+                }
+                if (exist == null) {
+                    exist = createNext();
+                    exist.setId(getTypeId() & 0xff);
+                    exist.getResConfig().copyFrom(config);
+                    qualifiers.put(exist.getQualifiers(), exist);
+                    configs.put(exist.getResConfig(), exist);
+                }
                 exist.merge(typeBlock);
             }
         }

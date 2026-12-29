@@ -145,3 +145,43 @@ for host execution, in addition to platform 36 for Android test compilation.
 
 The change does not alter styled-string matching. Styled SpecString copying
 retains its existing null-style limitation; the focused test records it.
+
+## Configuration and sparse-merge checks
+
+The resource runner also runs `ConfigMergeTest` and `SparseMergeTest`.
+The configuration test compares the optimized merge with the original loop,
+including duplicate qualifiers, raw configuration fallback, mutable configs,
+cache lifetime, source preservation, and serialized reloads.
+
+The sparse test compares against the original insertion loop. It checks
+interleaved and overlapping IDs, null entries, malformed ordering fallback,
+destination identity, source ownership, pool references, complex values, and
+compact-offset overflow. The app integration fixture also merges even and odd
+sparse IDs. Android resolves all eight names and values from the signed outputs
+in each tested locale.
+
+### Recorded configuration and sparse results
+
+- `build/session-performance/debug-build.log`: debug assembly passed, exit 0.
+- `build/session-performance/host-final/status.log`: seven Java 8 regression
+  programs passed with a 24 MiB heap. Configuration checks: 409; sparse checks:
+  1,036. Individual logs are in the same directory.
+- `build/resource-regression/d0bbdb4898474ae696e2d5788fe1577e/`: all seven
+  resource programs passed on API 31 x86_64 `emulator-5554`.
+- `build/session-performance/merge-regression.log`: signed archive, file-URI,
+  and content-URI merge/save checks passed, including Android sparse-resource
+  resolution and continued processing after invalid archives.
+- `build/session-performance/merged-output-check/verification.log`: five
+  retained outputs passed ZIP CRC checks, v1/v2/v3 signature verification, and
+  `zipalign -c -P 16 4`. All five had identical SHA-256 hashes.
+- `build/session-performance/lint-release.log` and `lint-release.status`:
+  debug lint and release assembly passed, exit 0. Lint reported 0 errors and
+  491 warnings.
+- `build/session-performance/device-final-state.log`: the installed debug APK
+  hash matches the candidate. The temporary integration package is absent.
+  The storage app-op is `default`.
+
+These generated fixtures do not cover every APK, physical ARM performance,
+or API 19 runtime behavior. The sparse fast path uses temporary arrays with
+memory proportional to the input entry counts. Unsorted or duplicate IDs keep
+the original insertion path. Merge failures do not promise rollback.

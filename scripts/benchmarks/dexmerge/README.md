@@ -190,3 +190,66 @@ it does not establish an end-to-end merge speedup.
 Local logs: `build/dex-benchmark/cb99bcb84b9f4ffb9a8758729c28bc64/`.
 Candidate APK SHA-256:
 `4BEE407DCBBBAF3B1334548379114808E0ACC36E789F2215C946AD9D0FFD7E8C`.
+
+## Many resource configurations
+
+```powershell
+& ./scripts/benchmarks/dexmerge/run.ps1 -Benchmark ConfigMergeBench -BaselineApk build/session-performance/baseline-842698a.apk
+```
+
+This workload merges four generated tables with 120 configurations each and
+240 configurations in the combined result. The tables overlap and contribute
+different resource IDs. It reports merge time and total load, merge, refresh,
+and serialization time. Each round reloads the result and checks configuration
+counts, resource IDs, names, and values. Fixture creation and validation are
+outside timing. It does not measure extraction, signing, saving, or app latency.
+
+### Recorded configuration result
+
+API 31 x86_64 `emulator-5554`, baseline revision `842698a`, two warmups and five
+measured rounds per process. Process order was baseline, candidate, candidate,
+baseline.
+
+| Pair | Total baseline/candidate ms | Merge baseline/candidate ms |
+| --- | ---: | ---: |
+| 1 | 860.429 / 332.928 | 344.007 / 138.007 |
+| 2 | 839.939 / 760.052 | 301.239 / 263.197 |
+
+All 28 rounds passed the reload checks. Output size stayed 183,548 bytes.
+Both pairs improved, but timing varied substantially. These measurements do
+not establish a whole-app speedup. Logs and APK hashes:
+`build/dex-benchmark/972477564a3443dc997ddc7eaca80b3e/`.
+
+## Interleaved sparse resource IDs
+
+```powershell
+& ./scripts/benchmarks/dexmerge/run.ps1 -Benchmark SparseMergeBench -BaselineApk build/session-performance/baseline-842698a.apk
+```
+
+This workload merges 8,000 even IDs with 8,000 odd IDs in one sparse resource
+configuration. It times only the entry merge and offset rebuild. Input loading,
+output serialization, and validation are outside timing. Each round checks
+destination object identity, source ownership and bytes, and all reloaded IDs
+and numeric values. The generated entries are not an APK. Results describe this
+interleaved case, not all resource tables or a complete app operation.
+
+### Recorded sparse result
+
+The same device, baseline, round counts, and process order produced:
+
+| Pair | Baseline median ms | Candidate median ms |
+| --- | ---: | ---: |
+| 1 | 1315.681 | 96.791 |
+| 2 | 2155.264 | 143.390 |
+
+All 28 rounds passed. This interleaved merge ran about 14–15 times faster.
+Timing varied substantially; this is not an end-to-end speedup claim.
+Logs: `build/dex-benchmark/deccfa46bdbe416a864a36a66f3c71de/`.
+
+Both comparisons used candidate APK SHA-256
+`4D0852896E3DF8D0A42052E563B9D7972CD137FE68E45764C8B363636BD706FE`.
+Windows PowerShell treated adb progress on stderr as an error in the first
+resource-test attempt. Verification used invocation-only changes to keep the
+original script directory and set `ErrorActionPreference` to `Continue`.
+Native exit-code and PASS-marker checks remained active. No tracked runner
+logic was changed for that workaround.

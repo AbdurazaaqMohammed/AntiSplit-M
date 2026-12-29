@@ -1,6 +1,7 @@
 import com.reandroid.arsc.chunk.PackageBlock;
 import com.reandroid.arsc.chunk.TableBlock;
 import com.reandroid.arsc.chunk.TypeBlock;
+import com.reandroid.arsc.header.TypeHeader;
 import com.reandroid.arsc.value.Entry;
 import java.io.File;
 
@@ -21,6 +22,17 @@ public final class ResourceFixture {
             Entry marker = type.getOrCreateEntry(8);
             marker.setValueAsString(config.isEmpty() ? "default-marker" : config + "-marker");
             marker.setName("locale_marker");
+        }
+        // Merge interleaved IDs into one sparse configuration, then let Android
+        // resolve them in the signed output.
+        pkg.getOrCreateSpecTypePair(2, "string_sparse");
+        TypeBlock sparse = pkg.getOrCreateTypeBlock((byte) 2, "");
+        sparse.getEntryArray().setOffsetType(TypeHeader.OFFSET_SPARSE);
+        int first = args[1].equals("base") ? 0 : 1;
+        for (int i = first; i < 8; i += 2) {
+            Entry entry = sparse.getOrCreateEntry(i);
+            entry.setValueAsString("sparse-value-" + i);
+            entry.setName("sparse_" + i);
         }
         table.refresh();
         table.writeBytes(new File(args[0]));
