@@ -359,3 +359,50 @@ Eight consecutive zero-byte reads fail instead of looping without progress.
 The first device run exposed a newline-formatting error. The fix escapes each
 line separately, then inserts line breaks. These checks do not establish live
 GitHub availability or DownloadManager behavior.
+
+## Queued merge cancellation
+
+The integration runner blocks the shared executor, submits a real merge, and
+cancels it before its worker starts. It checks that no output or result appears.
+It then runs a valid merge on the same executor and checks the saved payload.
+This does not test cancellation while a provider blocks inside a read call.
+
+`build/session-reliability/queued-cancel-merge.log` records a passing run on
+API 31 x86_64 `emulator-5554`, including the recovery merge.
+
+## Storage settings fallback
+
+Storage-settings launch checks inject missing handlers and permission denials.
+They do not open settings screens. A denied primary launch is not retried through
+another action. A missing primary handler may use the generic settings screen.
+If neither launch succeeds, the app treats the permission request as denied.
+
+Separate preferences fixtures check legacy output paths. An existing regular
+file selects “Ask where to save” without changing the stored path. Existing and
+missing directories keep the configured save mode. Tests use isolated preference
+files and remove only their own fixtures.
+
+The test launch clears only the target app's task. This prevents a save picker
+left by an interrupted run from blocking `startActivitySync` before tests start.
+Thread-dump evidence for that harness failure is under
+`build/session-reliability/storage-hang-diagnosis/`. No production task-launch
+behavior changed.
+
+- `build/session-reliability/storage-api-build.log`: debug and release assembly
+  and debug lint passed. Lint reported 0 errors and 491 warnings.
+- `build/session-reliability/bounded-storage-merge.log`: all merge, save, storage,
+  and cancellation checks passed on API 31 x86_64 `emulator-5554`.
+- `build/session-reliability/storage-output-check/verification.log`: archive,
+  feature, installed-app, and picker outputs passed ZIP CRC checks, signature
+  verification, and `zipalign -c -P 16 4`.
+
+The runner limits instrumentation to 300 seconds by default. Set
+`-InstrumentationTimeoutSeconds` to change that limit. On timeout it records
+bounded diagnostics, stops only the target app, and runs fixture cleanup.
+The PASS marker is still required; an adb exit code of zero is not enough.
+
+`build/session-reliability/forced-timeout-fixed-merge.log` records an intentional
+one-second timeout with exit 1. The expected timeout message survived an empty
+PID response. Cleanup restored the storage app-op to `default` and removed both
+temporary test packages. The normal passing run is recorded separately in
+`bounded-storage-merge.log`.

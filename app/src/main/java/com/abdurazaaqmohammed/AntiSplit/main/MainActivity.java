@@ -22,7 +22,6 @@ import android.os.BadParcelableException;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
 import android.widget.TextView;
@@ -553,12 +552,10 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        try {
-            startActivityForResult(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:" + getPackageName())), requestCode);
-        } catch (ActivityNotFoundException e) {
-            startActivityForResult(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
-                    requestCode);
+        if (!StoragePermissionRequest.launch(getPackageName(), requestCode,
+                this::startActivityForResult)) {
+            handlePermissionResult(requestCode, false);
+            Toast.makeText(this, R.string.grant_storage, Toast.LENGTH_LONG).show();
         }
     }
 

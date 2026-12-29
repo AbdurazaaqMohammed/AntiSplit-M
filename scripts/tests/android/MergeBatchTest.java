@@ -277,7 +277,17 @@ public final class MergeBatchTest extends Instrumentation {
             if (idle[0]) return;
             android.os.SystemClock.sleep(25);
         } while (android.os.SystemClock.uptimeMillis() < deadline);
-        throw new AssertionError("Save queue did not drain");
+        String[] diagnostic = new String[1];
+        mainChecked(() -> {
+            Object active = operation();
+            String phase = active == null ? "idle"
+                    : (Boolean) field(active, "waitingForPicker") ? "waitingForPicker" : "writing";
+            String name = active == null ? "none" : (String) field(field(active, "apk"), "outputName");
+            diagnostic[0] = "phase=" + phase + ", apk=" + name + ", queue=" + queue().size()
+                    + ", mergeRunning=" + field(field(activity, "merger"), "running")
+                    + ", mergeWorkerPresent=" + (field(field(activity, "merger"), "worker") != null);
+        });
+        throw new AssertionError("Save queue did not drain: " + diagnostic[0]);
     }
 
     private static void sameBytes(File expected, File actual) throws Exception {
@@ -784,7 +794,10 @@ public final class MergeBatchTest extends Instrumentation {
                 });
             } finally { removeMonitor(picker); }
             mainChecked(() -> {
-                set(field(activity, "settings"), "outputFolder", directory.getPath());
+                Object settings = field(activity, "settings");
+                set(settings, "outputFolder", directory.getPath());
+                // Recreation correctly changed the regular-file destination to SAVE_ASK.
+                set(settings, "saveMode", 2);
                 startSave(a, false);
             });
             awaitSaves();
@@ -908,6 +921,83 @@ public final class MergeBatchTest extends Instrumentation {
                 Object settings = field(activity, "settings");
                 set(settings, "selectSplitsForDevice", previous[0]);
                 set(settings, "showDialog", previous[1]);
+            });
+        }
+    }
+
+    private void queuedWorkerCancellation(File archive, File expected) throws Exception {
+        File directory = new File(output.getParentFile(), "queued-cancel-" + java.util.UUID.randomUUID());
+        if (!directory.mkdir()) throw new AssertionError("Cannot create cancellation output folder");
+        Object[] previous = new Object[3];
+        mainChecked(() -> {
+            Object settings = field(activity, "settings");
+            previous[0] = field(settings, "saveMode");
+            previous[1] = field(settings, "outputFolder");
+            previous[2] = field(settings, "selectSplitsForDevice");
+            set(settings, "saveMode", 2);
+            set(settings, "outputFolder", directory.getPath());
+            set(settings, "selectSplitsForDevice", false);
+        });
+        try {
+            List<Object> postStartFiles = new ArrayList<>();
+            Map<Object, String> postStartNames = new java.util.IdentityHashMap<>();
+            Object[] postStartPosition = new Object[2];
+            CountDownLatch release = blockWorker();
+            try {
+                mainChecked(() -> {
+                    Object merger = field(activity, "merger");
+                    invoke(merger, "mergeSelection", new Class<?>[]{List.class},
+                            Arrays.asList(Uri.fromFile(archive), Uri.fromFile(archive)));
+                    if (!(Boolean) field(merger, "running") || !(Boolean) field(activity, "merging")
+                            || field(merger, "worker") != null)
+                        throw new AssertionError("Real merge was not queued behind the blocker");
+                    Object results = field(activity, "results");
+                    postStartFiles.addAll((List<?>) field(results, "files"));
+                    postStartNames.putAll(saved());
+                    postStartPosition[0] = field(results, "selected");
+                    postStartPosition[1] = field(results, "batchStart");
+                    ((android.view.View) field(activity, "cancelButton")).performClick();
+                    if (!(Boolean) field(merger, "cancelled") || field(merger, "worker") != null)
+                        throw new AssertionError("Cancel did not reach the queued merge");
+                });
+            } finally { release.countDown(); }
+            awaitMerge();
+            workerBarrier();
+            checkStatus("merge_cancelled");
+            fileCount(directory, 0);
+            mainChecked(() -> {
+                Object merger = field(activity, "merger");
+                Object results = field(activity, "results");
+                if ((Boolean) field(merger, "running") || field(merger, "worker") != null
+                        || (Boolean) field(activity, "merging") || operation() != null || !queue().isEmpty())
+                    throw new AssertionError("Cancelled merge left pending work");
+                if (!postStartFiles.equals(field(results, "files")) || !postStartNames.equals(saved())
+                        || !postStartPosition[0].equals(field(results, "selected"))
+                        || !postStartPosition[1].equals(field(results, "batchStart")))
+                    throw new AssertionError("Queued cancellation produced or changed a result");
+            });
+            // Submit real work on the same executor after cancellation, without resetting its thread.
+            merge(archive);
+            workerBarrier();
+            fileCount(directory, 1);
+            File recovered = directory.listFiles()[0];
+            samePayloads(expected, recovered);
+            checkResourceValues(recovered);
+            mainChecked(() -> {
+                Object merger = field(activity, "merger");
+                Object current = invoke(field(activity, "results"), "current", new Class<?>[0]);
+                if (!recovered.getName().equals(saved().get(current))
+                        || (Boolean) field(merger, "running") || field(merger, "worker") != null
+                        || operation() != null || !queue().isEmpty())
+                    throw new AssertionError("Shared worker did not recover after queued cancellation");
+            });
+            report("PASS real queued-worker cancellation: no output/result; next merge saved valid payload");
+        } finally {
+            mainChecked(() -> {
+                Object settings = field(activity, "settings");
+                set(settings, "saveMode", previous[0]);
+                set(settings, "outputFolder", previous[1]);
+                set(settings, "selectSplitsForDevice", previous[2]);
             });
         }
     }
@@ -1121,7 +1211,8 @@ public final class MergeBatchTest extends Instrumentation {
         int code = Activity.RESULT_CANCELED;
         try {
             Intent launch = new Intent().setClassName(getTargetContext().getPackageName(),
-                    "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = startActivitySync(launch);
             waitForIdleSync();
             settings = field(activity, "settings");
@@ -1214,6 +1305,9 @@ public final class MergeBatchTest extends Instrumentation {
             perOutputRetries(archiveOutput);
             InstallLaunchTest.run(this, activity);
             report("PASS installer launch error handling");
+            queuedWorkerCancellation(first, archiveOutput);
+            StorageSettingsTest.run(this, activity);
+            report("PASS storage permission launch fallback and isolated output-folder settings");
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;

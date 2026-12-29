@@ -7,6 +7,7 @@ import android.content.res.Configuration;
 import com.abdurazaaqmohammed.AntiSplit.R;
 import com.abdurazaaqmohammed.utils.FileUtils;
 
+import java.io.File;
 import java.util.zip.Deflater;
 
 public final class AppSettings {
@@ -60,6 +61,13 @@ public final class AppSettings {
         settings.outputFolder = outputFolder != null
                 ? outputFolder
                 : FileUtils.getAntisplitMFolder().getPath();
+        try {
+            File destination = new File(settings.outputFolder);
+            if (destination.exists() && !destination.isDirectory())
+                settings.saveMode = SAVE_ASK;
+        } catch (SecurityException denied) {
+            settings.saveMode = SAVE_ASK;
+        }
         return settings;
     }
 

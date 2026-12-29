@@ -3,7 +3,8 @@ param(
     [string]$Sdk = "$env:LOCALAPPDATA/Android/Sdk",
     [string]$BuildTools = '36.0.0',
     [switch]$SkipBuild,
-    [switch]$FixtureSetupOnly
+    [switch]$FixtureSetupOnly,
+    [ValidateRange(1, 86400)][int]$InstrumentationTimeoutSeconds = 300
 )
 
 # Run from Windows with a JDK on PATH. This installs the debug app and a test APK.
@@ -18,6 +19,125 @@ $fixturePackage = 'dev.antisplit.regression.sample'
 $fixtureInstalled = $false
 $testAttempted = $false
 function Check { if ($LASTEXITCODE -ne 0) { throw "Command failed: $LASTEXITCODE" } }
+
+# Use CLR callbacks, not PowerShell event handlers: output must drain while WaitForExit blocks.
+if (-not ('MergeRegressionProcess' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+public sealed class MergeRegressionProcess : IDisposable {
+    private readonly Process process = new Process();
+    private readonly object gate = new object();
+    private readonly StreamWriter log;
+    private readonly ManualResetEvent stdoutDone = new ManualResetEvent(false);
+    private readonly ManualResetEvent stderrDone = new ManualResetEvent(false);
+    private bool disposed;
+    public MergeRegressionProcess(string executable, string arguments, string path) {
+        log = new StreamWriter(path, false, new System.Text.UTF8Encoding(false));
+        log.AutoFlush = true;
+        process.StartInfo = new ProcessStartInfo(executable, arguments) {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        process.OutputDataReceived += (sender, e) => Receive(e.Data, stdoutDone);
+        process.ErrorDataReceived += (sender, e) => Receive(e.Data, stderrDone);
+        try {
+            if (!process.Start()) throw new IOException("Process did not start");
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+        } catch { Dispose(); throw; }
+    }
+    private void Receive(string line, ManualResetEvent done) {
+        lock (gate) {
+            if (disposed) return;
+            if (line == null) { done.Set(); return; }
+            log.WriteLine(line);
+            Console.WriteLine(line);
+        }
+    }
+    public bool Wait(int milliseconds) {
+        return process.WaitForExit(milliseconds);
+    }
+    public int ExitCode { get { return process.ExitCode; } }
+    public bool Drain(int milliseconds) {
+        Stopwatch elapsed = Stopwatch.StartNew();
+        if (!stdoutDone.WaitOne(milliseconds)) return false;
+        return stderrDone.WaitOne(Math.Max(0, milliseconds - (int)elapsed.ElapsedMilliseconds));
+    }
+    public void Dispose() {
+        try {
+            // Kill this client only, never adb's server or any unrelated process.
+            if (!process.HasExited) { process.Kill(); process.WaitForExit(2000); }
+        } catch (InvalidOperationException) { }
+        finally {
+            lock (gate) {
+                disposed = true;
+                log.Dispose();
+            }
+            process.Dispose();
+            // Do not dispose event handles: a final asynchronous callback may still hold them.
+        }
+    }
+}
+'@
+}
+
+function Invoke-BoundedDiagnostic([string]$Arguments, [string]$LogPath) {
+    $client = $null
+    try {
+        $client = New-Object MergeRegressionProcess($adb, $Arguments, $LogPath)
+        if ($client.Wait(5000)) {
+            $drained = $client.Drain(1000)
+            "adb $Arguments : exit=$($client.ExitCode), outputDrained=$drained" | Add-Content -Encoding UTF8 "$dir/instrumentation-command.log"
+        } else {
+            "adb $Arguments : diagnostic timed out after 5s" | Add-Content -Encoding UTF8 "$dir/instrumentation-command.log"
+        }
+    } catch {
+        try { "adb $Arguments : diagnostic failed: $_" | Add-Content -Encoding UTF8 "$dir/instrumentation-command.log" } catch { }
+    } finally {
+        if ($null -ne $client) { try { $client.Dispose() } catch { } }
+    }
+}
+
+function Invoke-MergeInstrumentation {
+    $arguments = "-s `"$Serial`" shell am instrument -w dev.antisplit.regression/dev.antisplit.regression.MergeBatchTest"
+    "adb $arguments ; timeoutSeconds=$InstrumentationTimeoutSeconds ; started=$([DateTime]::UtcNow.ToString('o'))" |
+        Set-Content -Encoding UTF8 "$dir/instrumentation-command.log"
+    $client = $null
+    try {
+        $client = New-Object MergeRegressionProcess($adb, $arguments, "$dir/device-test.log")
+        if (-not $client.Wait($InstrumentationTimeoutSeconds * 1000)) {
+            try {
+                try { "instrumentation TIMEOUT after ${InstrumentationTimeoutSeconds}s" | Add-Content -Encoding UTF8 "$dir/instrumentation-command.log" } catch { }
+                Invoke-BoundedDiagnostic "-s `"$Serial`" shell dumpsys activity activities" "$dir/timeout-activities.log"
+                Invoke-BoundedDiagnostic "-s `"$Serial`" shell pidof $package" "$dir/timeout-pid.log"
+                $targetPid = ''
+                $pidText = Get-Content -Raw "$dir/timeout-pid.log" -ErrorAction SilentlyContinue
+                if ($null -ne $pidText) { $targetPid = ([string]$pidText).Trim() }
+                if ($targetPid -match '^\d+$') {
+                    Invoke-BoundedDiagnostic "-s `"$Serial`" shell run-as $package kill -3 $targetPid" "$dir/timeout-signal.log"
+                }
+                Invoke-BoundedDiagnostic "-s `"$Serial`" logcat -d -t 1500" "$dir/timeout-logcat.log"
+            } catch {
+                try { "Timeout diagnostics failed: $_" | Add-Content -Encoding UTF8 "$dir/instrumentation-command.log" } catch { }
+            } finally {
+                try { Invoke-BoundedDiagnostic "-s `"$Serial`" shell am force-stop $package" "$dir/timeout-force-stop.log" } catch { }
+            }
+            throw "Instrumentation timed out after ${InstrumentationTimeoutSeconds}s. See $dir/device-test.log and $dir/timeout-*.log"
+        }
+        $drained = $client.Drain(2000)
+        "instrumentation exit=$($client.ExitCode), outputDrained=$drained ; finished=$([DateTime]::UtcNow.ToString('o'))" |
+            Add-Content -Encoding UTF8 "$dir/instrumentation-command.log"
+        if ($client.ExitCode -ne 0 -or -not $drained) { throw "Instrumentation client failed or output did not drain. See $dir/instrumentation-command.log" }
+        if (-not (Select-String -Quiet -Path "$dir/device-test.log" -Pattern '^PASS all merge/save integration checks$')) {
+            throw "Device regression failed. See $dir/device-test.log"
+        }
+    } finally {
+        if ($null -ne $client) { try { $client.Dispose() } catch { } }
+    }
+}
 
 Push-Location $root
 try {
@@ -106,7 +226,7 @@ try {
     @'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:label="Merge regression"><provider android:name="dev.antisplit.regression.MetadataFailureProvider" android:authorities="dev.antisplit.regression.metadata" android:exported="true" android:grantUriPermissions="true"/></application><instrumentation android:name="dev.antisplit.regression.MergeBatchTest" android:targetPackage="com.abdurazaaqmohammed.AntiSplit"/></manifest>
 '@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
-    javac -encoding UTF-8 --release 8 -Xlint:-options -cp $android -d "$dir/classes" scripts/tests/android/MergeBatchTest.java scripts/tests/android/MetadataFailureProvider.java scripts/tests/android/InstallLaunchTest.java
+    javac -encoding UTF-8 --release 8 -Xlint:-options -cp $android -d "$dir/classes" scripts/tests/android/MergeBatchTest.java scripts/tests/android/MetadataFailureProvider.java scripts/tests/android/InstallLaunchTest.java scripts/tests/android/StorageSettingsTest.java
     Check
     jar cf "$dir/test.jar" -C "$dir/classes" .
     Check
@@ -132,11 +252,7 @@ try {
         Check
         & $adb -s $Serial shell am force-stop $package
         Check
-        & $adb -s $Serial shell am instrument -w dev.antisplit.regression/dev.antisplit.regression.MergeBatchTest | Tee-Object "$dir/device-test.log"
-        Check
-        if (-not (Select-String -Quiet -Path "$dir/device-test.log" -Pattern '^PASS all merge/save integration checks$')) {
-            throw "Device regression failed. See $dir/device-test.log"
-        }
+        Invoke-MergeInstrumentation
     } finally {
         & $adb -s $Serial shell appops set $package MANAGE_EXTERNAL_STORAGE $mode
     }
