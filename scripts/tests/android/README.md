@@ -610,3 +610,23 @@ Run the focused checks with:
 The first readable-source control exposed a fake-provider stream error. Its
 diagnostic is in `build/session-reliability/uri-save-byte-diagnosis.log`. The
 corrected fixture uses the framework's whole-file stream for `UNKNOWN_LENGTH`.
+
+## Universal-density splits
+
+Device selection keeps recognized `nodpi` and `anydpi` splits for every screen
+density. These splits do not replace numeric-density selection. When no exact
+numeric density exists, the existing numeric fallback and tied modules remain.
+
+The host regression checks exact matches, fallback, universal-only inputs, and
+archive order. A separate generated archive checks resource retention through
+the merge path. Filename selection cannot establish the contents of every split.
+
+- `build/session-reliability/universal-density/baseline.log`: the original
+  classifier dropped both universal splits with an exact numeric match.
+- `build/session-reliability/universal-density/host/test.log`: host selection
+  checks passed, including numeric fallbacks and the 2,048-read check.
+- `build/session-reliability/universal-density/build.log`: debug and release
+  assembly and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/universal-density/device.log`: focused selection
+  and merged-resource checks passed on API 31 `emulator-5554`. Preferences were
+  restored exactly; temporary test packages were removed.

@@ -90,6 +90,7 @@ public class DeviceSpecsUtil {
             String deviceAbi = compactAbi(abi);
             List<String> allAbis = new ArrayList<>();
             int bestRank = -1;
+            boolean numericExact = false;
             List<String> fallbackDensities = new ArrayList<>();
             for (String split : splits) {
                 if (isBaseApk(split)) bases.add(split);
@@ -109,7 +110,14 @@ public class DeviceSpecsUtil {
                 int rank = qualifier == null ? -1 : densityRank(qualifier);
                 String splitLanguage = configurationLanguage(qualifier);
                 if (rank < 0 && splitLanguage == null) required.add(split);
-                if (qualifier != null && qualifier.equals(density)) densities.add(split);
+                if ("nodpi".equals(qualifier) || "anydpi".equals(qualifier)) {
+                    densities.add(split);
+                    continue;
+                }
+                if (rank >= 0 && qualifier.equals(density)) {
+                    densities.add(split);
+                    numericExact = true;
+                }
                 if (rank >= 0 && rank >= bestRank) {
                     // Keep every module at the fallback density, regardless of ZIP order.
                     if (rank > bestRank) fallbackDensities.clear();
@@ -121,7 +129,7 @@ public class DeviceSpecsUtil {
             // Never drop every native library or every density when no exact match exists.
             abiFallback = architectures.isEmpty() && !allAbis.isEmpty();
             if (abiFallback) architectures.addAll(allAbis);
-            if (densities.isEmpty()) densities.addAll(fallbackDensities);
+            if (!numericExact) densities.addAll(fallbackDensities);
         }
 
         public boolean includes(String split) {

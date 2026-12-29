@@ -5,7 +5,7 @@ param(
     [switch]$SkipBuild,
     [switch]$FixtureSetupOnly,
     [ValidateRange(1, 86400)][int]$InstrumentationTimeoutSeconds = 300,
-    [ValidateSet('All', 'ErrorPresentation', 'UriSave')][string]$TestMode = 'All'
+    [ValidateSet('All', 'ErrorPresentation', 'UriSave', 'DensitySelection')][string]$TestMode = 'All'
 )
 
 # Run from Windows with a JDK on PATH. This installs the debug app and a test APK.
@@ -234,7 +234,7 @@ function Invoke-MergeInstrumentation {
         "instrumentation exit=$($client.ExitCode), outputDrained=$drained ; finished=$([DateTime]::UtcNow.ToString('o'))" |
             Add-Content -Encoding UTF8 "$dir/instrumentation-command.log"
         if ($client.ExitCode -ne 0 -or -not $drained) { throw "Instrumentation client failed or output did not drain. See $dir/instrumentation-command.log" }
-        $expectedMarker = if ($TestMode -eq 'ErrorPresentation') { '^PASS error presentation checks$' } elseif ($TestMode -eq 'UriSave') { '^PASS uri save checks$' } else { '^PASS all merge/save integration checks$' }
+        $expectedMarker = if ($TestMode -eq 'ErrorPresentation') { '^PASS error presentation checks$' } elseif ($TestMode -eq 'UriSave') { '^PASS uri save checks$' } elseif ($TestMode -eq 'DensitySelection') { '^PASS density selection checks$' } else { '^PASS all merge/save integration checks$' }
         if (-not (Select-String -Quiet -Path "$dir/device-test.log" -Pattern $expectedMarker)) {
             throw "Device regression failed. See $dir/device-test.log"
         }
@@ -294,6 +294,19 @@ try {
     try { & "$bt/aapt.exe" add "$dir/modules/split_feature_camera.apk" resources.arsc; Check } finally { Pop-Location }
     Compress-Archive -Force -Path "$dir/modules/base.apk", "$dir/modules/config.en.apk", "$dir/modules/split_feature_camera.apk" -DestinationPath "$dir/Feature.zip"
     Move-Item -Force "$dir/Feature.zip" "$dir/assets/Feature.apks"
+    foreach ($density in @('hdpi', 'nodpi', 'anydpi')) {
+        @"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression.sample" android:versionCode="1" android:versionName="1.0" split="config.$density"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:hasCode="false"/></manifest>
+"@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
+        & "$bt/aapt.exe" package -f -M "$dir/AndroidManifest.xml" -I $android -F "$dir/modules/config.$density.apk"
+        Check
+        & java -cp "$dir/fixture-classes;$appClasses;$hostAndroid" ResourceFixture "$dir/resources.arsc" "density-$density"
+        Check
+        Push-Location $dir
+        try { & "$bt/aapt.exe" add "$dir/modules/config.$density.apk" resources.arsc; Check } finally { Pop-Location }
+    }
+    Compress-Archive -Force -Path "$dir/modules/base.apk", "$dir/modules/config.hdpi.apk", "$dir/modules/config.nodpi.apk", "$dir/modules/config.anydpi.apk" -DestinationPath "$dir/Density.zip"
+    Move-Item -Force "$dir/Density.zip" "$dir/assets/Density.apks"
     # Sign only local fixtures. No fixture component executes code or loads its marker library.
     "Fixture setup on $Serial ($fixturePackage)" | Out-File "$dir/fixture-setup.log"
     foreach ($name in @('base', 'config.en')) {

@@ -69,6 +69,42 @@ public final class DeviceSelectionTest {
         }
         System.out.println("PASS all ABI and tied density fallbacks in both archive orders");
 
+        List<String> universals = Arrays.asList("config.nodpi.apk", "nested/base-anydpi.apk",
+                "nested/split_config.nodpi.apk", "nested/split.config.anydpi.apk",
+                "nested/base.config.nodpi.apk");
+        List<String> incidental = Arrays.asList("split_feature_nodpi.apk", "config.camera-anydpi.apk",
+                "config.nodpi-extra.apk", "nested/split_feature_anydpi.apk");
+        List<String> numeric = Arrays.asList("config.hdpi.apk", "one/config.xxhdpi.apk",
+                "two/base.config.xxhdpi.apk");
+        List<String> universalMixed = new ArrayList<>(Arrays.asList("base.apk"));
+        universalMixed.addAll(universals);
+        universalMixed.addAll(incidental);
+        universalMixed.addAll(numeric);
+        for (int pass = 0; pass < 2; pass++) {
+            for (String deviceDensity : Arrays.asList("hdpi", "mdpi")) {
+                matches = new DeviceSpecsUtil.Selection(universalMixed, "x86_64", deviceDensity, "en");
+                for (String name : universals) {
+                    check(matches.includes(name) && matches.density(name), "lost universal: " + name);
+                }
+                for (String name : numeric) {
+                    boolean selected = deviceDensity.equals("hdpi")
+                            ? name.equals("config.hdpi.apk") : !name.equals("config.hdpi.apk");
+                    check(matches.density(name) == selected && matches.includes(name) == selected,
+                            "universal changed numeric selection: " + deviceDensity + ": " + name);
+                }
+                for (String name : incidental) {
+                    check(matches.includes(name) && !matches.density(name),
+                            "incidental universal classified as density: " + name);
+                }
+            }
+            matches = new DeviceSpecsUtil.Selection(universals, "x86_64", "hdpi", "en");
+            for (String name : universals)
+                check(matches.includes(name) && matches.density(name), "only universal lost: " + name);
+            Collections.reverse(universalMixed);
+            Collections.reverse(universals);
+        }
+        System.out.println("PASS universal densities with exact, tied fallback and no numeric splits in both orders");
+
         Names names = new Names();
         matches = new DeviceSpecsUtil.Selection(names, "x86_64", "hdpi", "en");
         for (int i = 0; i < names.size(); i += 2) {

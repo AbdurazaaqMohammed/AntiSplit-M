@@ -860,6 +860,104 @@ public final class MergeBatchTest extends Instrumentation {
         }
     }
 
+    private void densitySelection() throws Exception {
+        File root = new File(activity.getCacheDir(), "density-selection-" + java.util.UUID.randomUUID());
+        File archive = new File(root, "Density.apks");
+        File destination = new File(root, "outputs");
+        if (!destination.mkdirs()) throw new AssertionError("Cannot create density fixture folder");
+        try (InputStream in = getContext().getAssets().open("Density.apks");
+             FileOutputStream out = new FileOutputStream(archive)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+        }
+        Object[] previous = new Object[3];
+        mainChecked(() -> {
+            Object settings = field(activity, "settings");
+            previous[0] = field(settings, "saveMode");
+            previous[1] = field(settings, "outputFolder");
+            previous[2] = field(settings, "signApk");
+        });
+        try {
+            mainChecked(() -> {
+                List<String> names = Arrays.asList("base.apk", "config.hdpi.apk", "config.nodpi.apk", "config.anydpi.apk");
+                Class<?> type = Class.forName("com.abdurazaaqmohammed.utils.DeviceSpecsUtil$Selection", true, activity.getClassLoader());
+                java.lang.reflect.Constructor<?> constructor = type.getDeclaredConstructor(List.class, String.class, String.class, String.class);
+                constructor.setAccessible(true);
+                Object exact = constructor.newInstance(names, "x86_64", "hdpi", "en");
+                List<String> excluded = new ArrayList<>();
+                for (String name : names) {
+                    boolean included = (Boolean) invoke(exact, "includes", new Class<?>[]{String.class}, name);
+                    if (!included) excluded.add(name);
+                    if (!included || (!name.equals("base.apk")
+                            && !(Boolean) invoke(exact, "density", new Class<?>[]{String.class}, name)))
+                        throw new AssertionError("Exact density selection lost " + name);
+                }
+                List<String> fallbackNames = Arrays.asList("base.apk", "config.hdpi.apk", "config.nodpi.apk",
+                        "config.anydpi.apk", "one/config.xxhdpi.apk", "two/config.xxhdpi.apk");
+                Object fallback = constructor.newInstance(fallbackNames, "x86_64", "mdpi", "en");
+                for (String name : fallbackNames) {
+                    boolean expected = !name.equals("config.hdpi.apk");
+                    if ((Boolean) invoke(fallback, "includes", new Class<?>[]{String.class}, name) != expected
+                            || (!name.equals("base.apk") && (Boolean) invoke(fallback, "density", new Class<?>[]{String.class}, name) != expected))
+                        throw new AssertionError("Universal/numeric fallback mismatch: " + name);
+                }
+                Object preset = invoke(field(activity, "deviceSpecs"), "selectionFor", new Class<?>[]{List.class}, names);
+                for (String name : names) {
+                    boolean included = (Boolean) invoke(preset, "includes", new Class<?>[]{String.class}, name);
+                    if (!included || (!name.equals("base.apk")
+                            && !(Boolean) invoke(preset, "density", new Class<?>[]{String.class}, name)))
+                        throw new AssertionError("Automatic device preset lost universal/numeric fallback: " + name);
+                }
+                Object settings = field(activity, "settings");
+                set(settings, "saveMode", 2);
+                set(settings, "outputFolder", destination.getPath());
+                set(settings, "signApk", true);
+                invoke(field(activity, "merger"), "mergeArchive", new Class<?>[]{Uri.class, List.class},
+                        Uri.fromFile(archive), excluded);
+            });
+            awaitMerge();
+            fileCount(destination, 1);
+            File result = destination.listFiles()[0];
+            android.content.pm.PackageManager manager = activity.getPackageManager();
+            android.content.pm.PackageInfo info = manager.getPackageArchiveInfo(result.getPath(), 0);
+            if (info == null || info.applicationInfo == null) throw new AssertionError("Unreadable density output");
+            info.applicationInfo.sourceDir = result.getPath();
+            info.applicationInfo.publicSourceDir = result.getPath();
+            android.content.res.Resources resources = manager.getResourcesForApplication(info.applicationInfo);
+            String[] qualifiers = {"hdpi", "nodpi", "anydpi"};
+            for (int i = 0; i < qualifiers.length; i++) {
+                int id = 0x7f01000a + i;
+                if (!(qualifiers[i] + "-retained").equals(resources.getString(id))
+                        || !("density_" + qualifiers[i] + "_marker").equals(resources.getResourceEntryName(id)))
+                    throw new AssertionError("Density marker missing: " + qualifiers[i]);
+            }
+            for (String language : new String[]{"de", "en"}) {
+                android.content.res.Configuration config = new android.content.res.Configuration(resources.getConfiguration());
+                config.setLocale(new java.util.Locale(language));
+                android.content.res.Resources localized = new android.content.res.Resources(resources.getAssets(), resources.getDisplayMetrics(), config);
+                for (int i = 0; i < 8; i++)
+                    if (!("shared-value-" + i % 2).equals(localized.getString(0x7f010000 + i)))
+                        throw new AssertionError("Density merge changed shared resource");
+                if (!(language.equals("en") ? "en-marker" : "default-marker").equals(localized.getString(0x7f010008)))
+                    throw new AssertionError("Density merge changed base locale marker");
+            }
+            mainChecked(() -> {
+                Object current = invoke(field(activity, "results"), "current", new Class<?>[0]);
+                int finished = activity.getResources().getIdentifier("expressive_finished", "string", activity.getPackageName());
+                if (!result.getName().equals(saved().get(current)) || !Integer.valueOf(finished).equals(field(activity, "batchStatus")))
+                    throw new AssertionError("Density merge did not finish and save");
+            });
+        } finally {
+            mainChecked(() -> {
+                Object settings = field(activity, "settings");
+                set(settings, "saveMode", previous[0]);
+                set(settings, "outputFolder", previous[1]);
+                set(settings, "signApk", previous[2]);
+            });
+        }
+    }
+
     private void automaticFeatureSelection() throws Exception {
         File archive = new File(output.getParentFile(), "Feature.apks");
         try (InputStream in = getContext().getAssets().open("Feature.apks");
@@ -1352,13 +1450,20 @@ public final class MergeBatchTest extends Instrumentation {
         String[] keys = {"saveMode", "outputFolder", "signApk", "suffix", "selectSplitsForDevice"};
         int code = Activity.RESULT_CANCELED;
         try {
-            if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode) && !"UriSave".equals(testMode))
+            if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode) && !"UriSave".equals(testMode)
+                    && !"DensitySelection".equals(testMode))
                 throw new IllegalArgumentException("Unknown testMode: " + testMode);
             Intent launch = new Intent().setClassName(getTargetContext().getPackageName(),
                     "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = startActivitySync(launch);
             waitForIdleSync();
+            if ("DensitySelection".equals(testMode)) {
+                densitySelection();
+                result.putString("stream", "PASS density selection checks\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             if ("UriSave".equals(testMode)) {
                 UriSaveTest.run(this, activity);
                 result.putString("stream", "PASS uri save checks\n");
@@ -1477,6 +1582,8 @@ public final class MergeBatchTest extends Instrumentation {
             report("PASS uri save checks");
             report("PASS cleared queued error presentations suppressed; issue launch fallback handled once");
             report("OUTPUT_DIRECTORY=" + output.getPath());
+            densitySelection();
+            report("PASS density selection checks");
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;
         } catch (Throwable error) {

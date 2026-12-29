@@ -10,6 +10,19 @@ public final class ResourceFixture {
     public static void main(String[] args) throws Exception {
         TableBlock table = new TableBlock();
         PackageBlock pkg = table.newPackage(127, "dev.antisplit.regression.sample");
+        if (args[1].startsWith("density-")) {
+            String qualifier = args[1].substring("density-".length());
+            int index = qualifier.equals("hdpi") ? 10 : qualifier.equals("nodpi") ? 11
+                    : qualifier.equals("anydpi") ? 12 : -1;
+            if (index < 0) throw new IllegalArgumentException("Unknown density fixture");
+            pkg.getOrCreateSpecTypePair(1, "string");
+            Entry marker = pkg.getOrCreateTypeBlock((byte) 1, "").getOrCreateEntry(index);
+            marker.setValueAsString(qualifier + "-retained");
+            marker.setName("density_" + qualifier + "_marker");
+            table.refresh();
+            table.writeBytes(new File(args[0]));
+            return;
+        }
         if (args[1].equals("feature")) {
             // Use the shared string type and an unused entry. Set the value before
             // its name: creating the value initializes the entry's name reference.
