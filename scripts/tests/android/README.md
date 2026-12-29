@@ -336,3 +336,26 @@ runner also generates a separate feature archive with a unique resource marker.
 The first feature fixture had an empty resource name. Resource dumps identified
 the fixture error. The corrected fixture sets the value before the entry name.
 Diagnosis artifacts are under `build/session-reliability/feature-diagnosis/`.
+
+## Offline update parsing
+
+After building the debug APK, run:
+
+```powershell
+& ./scripts/tests/android/run-update-regression.ps1
+```
+
+The runner uses `app_process` on `emulator-5554`. It does not install an app,
+contact GitHub, or download updates. Fixtures cover JSON layout and escapes,
+release-local changelogs, existing asset eligibility, numeric version comparison,
+and response limits. Responses may contain at most 4,194,304 UTF-8 bytes.
+Eight consecutive zero-byte reads fail instead of looping without progress.
+
+- `build/session-reliability/update-fixed-build.log`: debug and release assembly
+  and debug lint passed.
+- `build/session-reliability/update-fixed-device.log`: all 49 offline checks
+  passed on API 31 x86_64 `emulator-5554`.
+
+The first device run exposed a newline-formatting error. The fix escapes each
+line separately, then inserts line breaks. These checks do not establish live
+GitHub availability or DownloadManager behavior.

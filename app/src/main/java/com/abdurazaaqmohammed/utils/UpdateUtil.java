@@ -20,12 +20,17 @@ import com.abdurazaaqmohammed.AntiSplit.main.DialogStyler;
 import com.abdurazaaqmohammed.AntiSplit.main.MainActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-import java.io.BufferedReader;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.json.JSONTokener;
+
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -36,6 +41,8 @@ public class UpdateUtil {
     private static final String RELEASES_PAGE =
             "https://github.com/AbdurazaaqMohammed/AntiSplit-M/releases/latest";
     private static final String APK_EXTENSION = ".apk";
+    // Limit the response to 4 MiB (4,194,304 bytes), before UTF-8 decoding.
+    static final int MAX_RELEASE_RESPONSE_BYTES = 4 * 1024 * 1024;
 
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "update-check");
@@ -77,9 +84,9 @@ public class UpdateUtil {
 
         String lineBreak = "<br />";
         CharSequence message = Html.fromHtml(resources.getString(R.string.new_ver)
-                + " (" + release.version + ")" + lineBreak + lineBreak
+                + " (" + Html.escapeHtml(release.version) + ")" + lineBreak + lineBreak
                 + resources.getString(R.string.changelog) + lineBreak
-                + release.changelog.replace("\\r\\n", lineBreak).replace("\\n", lineBreak));
+                + changelogHtml(release.changelog));
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.update)
@@ -135,44 +142,84 @@ public class UpdateUtil {
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(15000);
 
-        String latestVersion = "";
-        String changelog = "";
-        String downloadUrl = "";
-
-        try (InputStream inputStream = connection.getInputStream();
-             InputStreamReader in = new InputStreamReader(inputStream);
-             BufferedReader reader = new BufferedReader(in)) {
-            String line;
-            boolean matchingRelease = false;
-            while ((line = reader.readLine()) != null) {
-                if (line.contains("browser_download_url")) {
-                    String[] parts = line.split("\"");
-                    if (parts.length < 4)
-                        continue;
-                    String url = parts[3];
-                    String[] urlParts = url.split("/");
-                    if (!url.endsWith(APK_EXTENSION) || urlParts.length < 8)
-                        continue;
-                    String version = urlParts[7];
-                    if (version.isEmpty() || version.charAt(0) != '2')
-                        continue;
-                    downloadUrl = url;
-                    latestVersion = version;
-                    matchingRelease = true;
-                } else if (line.contains("body") && matchingRelease) {
-                    String[] parts = line.split("\"");
-                    if (parts.length >= 4)
-                        changelog = parts[3];
-                    break;
-                }
-            }
+        try (InputStream inputStream = connection.getInputStream()) {
+            return parseReleaseResponse(inputStream);
         } finally {
             connection.disconnect();
         }
+    }
 
-        if (TextUtils.isEmpty(latestVersion) || TextUtils.isEmpty(downloadUrl))
-            throw new IOException("Unable to read update information");
-        return new ReleaseInfo(latestVersion, downloadUrl, changelog);
+    /** Accepts at most 4,194,304 UTF-8 bytes; probes one extra byte. Caller closes the stream. */
+    static ReleaseInfo parseReleaseResponse(InputStream input) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int zeroReads = 0;
+        int size;
+        while ((size = input.read(buffer, 0,
+                Math.min(buffer.length, MAX_RELEASE_RESPONSE_BYTES - bytes.size() + 1))) != -1) {
+            if (size == 0) {
+                // Do not spin forever if a stream violates the blocking-read contract.
+                if (++zeroReads >= 8)
+                    throw new IOException("Update response made no progress after 8 reads");
+                continue;
+            }
+            zeroReads = 0;
+            if (size > MAX_RELEASE_RESPONSE_BYTES - bytes.size())
+                throw new IOException("Update response exceeds 4,194,304 bytes");
+            bytes.write(buffer, 0, size);
+        }
+        try {
+            JSONTokener json = new JSONTokener(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+            Object root = json.nextValue();
+            if (!(root instanceof JSONArray) || json.nextClean() != 0)
+                throw new IOException("Expected a releases array");
+            JSONArray releases = (JSONArray) root;
+            for (int i = 0; i < releases.length(); i++) {
+                JSONObject release = releases.optJSONObject(i);
+                if (release == null)
+                    continue;
+                JSONArray assets = release.optJSONArray("assets");
+                if (assets == null)
+                    continue;
+                String downloadUrl = null;
+                String version = null;
+                for (int j = 0; j < assets.length(); j++) {
+                    JSONObject asset = assets.optJSONObject(j);
+                    Object value = asset == null ? null : asset.opt("browser_download_url");
+                    if (!(value instanceof String))
+                        continue;
+                    String url = (String) value;
+                    String[] parts = url.split("/");
+                    if (url.endsWith(APK_EXTENSION) && parts.length >= 8
+                            && parts[7].startsWith("2")) {
+                        // Keep the existing last-eligible-asset choice in this release only.
+                        downloadUrl = url;
+                        version = parts[7];
+                    }
+                }
+                if (downloadUrl != null) {
+                    Object body = release.opt("body");
+                    if (body != null && body != JSONObject.NULL && !(body instanceof String))
+                        throw new IOException("Expected release body text");
+                    return new ReleaseInfo(version, downloadUrl,
+                            body instanceof String ? (String) body : "");
+                }
+            }
+        } catch (JSONException e) {
+            throw new IOException("Unable to read update information", e);
+        }
+        throw new IOException("No eligible update asset");
+    }
+
+    static String changelogHtml(String changelog) {
+        String[] lines = changelog.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+        StringBuilder html = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0)
+                html.append("<br />");
+            html.append(Html.escapeHtml(lines[i]));
+        }
+        return html.toString();
     }
 
     static boolean isNewerVersion(String currentVersion, String latestVersion) {
@@ -183,27 +230,30 @@ public class UpdateUtil {
 
         String[] currentParts = currentVersion.split("[^0-9]+");
         String[] latestParts = latestVersion.split("[^0-9]+");
-        int count = Math.max(currentParts.length, latestParts.length);
-        for (int i = 0; i < count; i++) {
-            int current = i < currentParts.length ? parseVersionPart(currentParts[i]) : 0;
-            int latest = i < latestParts.length ? parseVersionPart(latestParts[i]) : 0;
-            if (latest != current)
-                return latest > current;
+        int currentIndex = currentParts.length > 0 && currentParts[0].isEmpty() ? 1 : 0;
+        int latestIndex = latestParts.length > 0 && latestParts[0].isEmpty() ? 1 : 0;
+        while (currentIndex < currentParts.length || latestIndex < latestParts.length) {
+            String current = currentIndex < currentParts.length
+                    ? normalizeVersionPart(currentParts[currentIndex++]) : "0";
+            String latest = latestIndex < latestParts.length
+                    ? normalizeVersionPart(latestParts[latestIndex++]) : "0";
+            int comparison = Integer.compare(latest.length(), current.length());
+            if (comparison == 0)
+                comparison = latest.compareTo(current);
+            if (comparison != 0)
+                return comparison > 0;
         }
         return false;
     }
 
-    private static int parseVersionPart(String part) {
-        if (TextUtils.isEmpty(part))
-            return 0;
-        try {
-            return Integer.parseInt(part);
-        } catch (NumberFormatException e) {
-            return 0;
-        }
+    private static String normalizeVersionPart(String part) {
+        int start = 0;
+        while (start < part.length() - 1 && part.charAt(start) == '0')
+            start++;
+        return part.isEmpty() ? "0" : part.substring(start);
     }
 
-    private static final class ReleaseInfo {
+    static final class ReleaseInfo {
         final String version;
         final String downloadUrl;
         final String changelog;
