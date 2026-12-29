@@ -42,23 +42,27 @@ public class EntryItemOffsetList extends OffsetReferenceList<OffsetItem> {
         return result;
     }
     public int indexOfIdx(int idx) {
-        int result = -1;
-        int size = size();
-        for (int i = 0; i < size; i++) {
-            if (idx == get(i).getIdx()) {
-                return i;
-            }
-        }
-        return result;
+        int index = bound(idx, false);
+        return index < size() && get(index).getIdx() == idx ? index : -1;
     }
     public int findSortPoint(int idx) {
-        int size = size();
-        for (int i = 0; i < size; i++) {
-            if (get(i).getIdx() > idx) {
-                return i;
+        return bound(idx, true);
+    }
+    // Sparse IDs are sorted; dense IDs equal their indices. Look up the first
+    // match, but insert after any existing equal IDs.
+    private int bound(int idx, boolean afterEqual) {
+        int low = 0;
+        int high = size();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            int id = get(mid).getIdx();
+            if (id < idx || (afterEqual && id == idx)) {
+                low = mid + 1;
+            } else {
+                high = mid;
             }
         }
-        return size;
+        return low;
     }
     public boolean isSparse() {
         return getCreator() == OffsetItem.CREATOR_SPARSE;
