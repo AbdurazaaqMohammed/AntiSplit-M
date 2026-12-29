@@ -1,6 +1,8 @@
 package com.abdurazaaqmohammed.utils;
 
 import android.content.Context;
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Build;
 import android.util.DisplayMetrics;
@@ -48,7 +50,11 @@ public class DeviceSpecsUtil {
     public DeviceSpecsUtil(Context context, APKLogger logger) {
         this.context = context;
         this.logger = logger;
-        this.language = Locale.getDefault().getLanguage().toLowerCase(Locale.ROOT);
+        // LocaleHelper changes the process default for the app UI, not the device.
+        Configuration system = Resources.getSystem().getConfiguration();
+        Locale locale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                ? system.getLocales().get(0) : system.locale;
+        this.language = locale.getLanguage().toLowerCase(Locale.ROOT);
         this.density = deviceDensity(context);
     }
 

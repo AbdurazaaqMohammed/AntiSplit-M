@@ -326,6 +326,67 @@ public final class MergeBatchTest extends Instrumentation {
         });
     }
 
+    private static java.util.Locale primaryLocale(android.content.res.Configuration config) {
+        return android.os.Build.VERSION.SDK_INT >= 24 ? config.getLocales().get(0) : config.locale;
+    }
+
+    private void localeAcquisition() {
+        mainChecked(() -> {
+            android.content.res.Resources system = android.content.res.Resources.getSystem();
+            java.util.Locale systemLocale = primaryLocale(system.getConfiguration());
+            java.util.Locale previousDefault = java.util.Locale.getDefault();
+            android.content.res.Resources target = getTargetContext().getResources();
+            android.content.res.Resources current = activity.getResources();
+            android.content.res.Configuration targetConfig =
+                    new android.content.res.Configuration(target.getConfiguration());
+            android.content.res.Configuration activityConfig =
+                    new android.content.res.Configuration(current.getConfiguration());
+            String uiLanguage = "fr".equals(systemLocale.getLanguage()) ? "en" : "fr";
+            Object specs = null;
+            try {
+                ClassLoader loader = activity.getClassLoader();
+                Class<?> helper = Class.forName("com.github.paul035.LocaleHelper", true, loader);
+                android.content.Context overridden = (android.content.Context) helper.getMethod(
+                        "setLocale", android.content.Context.class, String.class)
+                        .invoke(null, activity, uiLanguage);
+                java.util.Locale uiLocale = new java.util.Locale(uiLanguage);
+                if (!uiLocale.equals(primaryLocale(overridden.getResources().getConfiguration()))
+                        || !uiLocale.equals(java.util.Locale.getDefault()))
+                    throw new AssertionError("UI locale override was not applied");
+                if (!systemLocale.equals(primaryLocale(system.getConfiguration())))
+                    throw new AssertionError("UI override changed the system locale");
+                Class<?> type = Class.forName("com.abdurazaaqmohammed.utils.DeviceSpecsUtil", true, loader);
+                Class<?> logger = Class.forName("com.reandroid.apk.APKLogger", true, loader);
+                specs = type.getConstructor(android.content.Context.class, logger)
+                        .newInstance(overridden, null);
+                String systemSplit = "config." + systemLocale.getLanguage() + ".apk";
+                String uiSplit = "config." + uiLanguage + ".apk";
+                Object selection = invoke(specs, "selectionFor", new Class<?>[]{List.class},
+                        Arrays.asList("base.apk", systemSplit, uiSplit));
+                if (!(Boolean) invoke(selection, "includes", new Class<?>[]{String.class}, "base.apk")
+                        || !(Boolean) invoke(selection, "language", new Class<?>[]{String.class}, systemSplit)
+                        || (Boolean) invoke(selection, "language", new Class<?>[]{String.class}, uiSplit)
+                        || (Boolean) invoke(selection, "includes", new Class<?>[]{String.class}, uiSplit))
+                    throw new AssertionError("Device language followed the UI override instead of the system");
+            } finally {
+                try {
+                    if (specs != null) invoke(specs, "release", new Class<?>[0]);
+                } finally {
+                    try {
+                        // The legacy helper can update shared context resources. Never update system resources.
+                        if (target != system && !targetConfig.equals(target.getConfiguration()))
+                            target.updateConfiguration(targetConfig, target.getDisplayMetrics());
+                        if (current != system && !activityConfig.equals(current.getConfiguration()))
+                            current.updateConfiguration(activityConfig, current.getDisplayMetrics());
+                    } finally { java.util.Locale.setDefault(previousDefault); }
+                }
+            }
+            if (!systemLocale.equals(primaryLocale(system.getConfiguration())))
+                throw new AssertionError("System locale changed during locale acquisition test");
+        });
+        report("PASS device locale acquisition: system language selected despite UI locale override");
+    }
+
     private void incomingSelections(File[] apks, File expected) throws Exception {
         Uri base = Uri.fromFile(apks[0]);
         Uri config = Uri.fromFile(apks[1]);
@@ -659,6 +720,7 @@ public final class MergeBatchTest extends Instrumentation {
             samePayloads(archiveOutput, latestOutput());
             report("PASS selected content APKs: direct provider open without cache; signed merge saved");
             report("PASS Android resource resolution: shared strings and default/en/fr locale markers");
+            localeAcquisition();
             incomingSelections(apks, archiveOutput);
             List<String> beforeMetadata = Arrays.asList(output.list());
             mergeUris(Arrays.asList(Uri.parse("content://dev.antisplit.regression.metadata/opaque"),

@@ -222,6 +222,7 @@ descriptors. The small tolerance allows unrelated runtime handle changes.
   and release assembly passed. Lint reported 0 errors and 491 warnings.
 - `build/session-reliability/weak-owner-merge.log`: all merge/save and Activity
   recreation checks passed on API 31 x86_64 `emulator-5554`.
+
 - `build/session-reliability/input-fixture-fixed.log`: input checks passed,
   including both provider-close failure paths and cleanup suppression.
 - `build/session-reliability/host-final/test.log`: 356 module-ownership checks
@@ -248,3 +249,19 @@ The provider is part of the temporary instrumentation APK, not the app.
   and release assembly passed. Lint reported 0 errors and 491 warnings.
 - `build/session-reliability/incoming-merge.log`: all input, merge/save, and
   recreation checks passed on API 31 x86_64 `emulator-5554`.
+
+## Device language selection
+
+Device presets use the primary system language, not the app's interface language.
+The merge runner applies a different interface locale through the real locale
+helper. It checks split selection and restores the process locale afterward.
+It does not change system settings or saved preferences.
+
+- `build/session-reliability/locale-build.log`: debug assembly, debug lint,
+  and release assembly passed. Lint reported 0 errors and 491 warnings.
+- `build/session-reliability/locale-merge.log`: locale acquisition and all
+  merge/save integration checks passed on API 31 x86_64 `emulator-5554`.
+- `build/session-reliability/locale-host/test.log`: existing ABI, density,
+  language matching, and 2,048-split traversal checks passed.
+
+The API 19–23 locale acquisition branch has not been tested on a device.
