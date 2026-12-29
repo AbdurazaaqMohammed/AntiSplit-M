@@ -16,6 +16,7 @@
 package com.reandroid;
 
 import android.app.Activity;
+import android.annotation.SuppressLint;
 import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Build;
@@ -114,6 +115,7 @@ public class Merger {
     private void validateModules(ApkBundle bundle, boolean force) throws IOException {
         String packageName = null;
         Integer version = null;
+        int versionMajor = 0;
         boolean base = false;
         java.util.Set<String> splits = new java.util.HashSet<>();
         for (ApkModule module : bundle.getApkModuleList()) {
@@ -121,10 +123,12 @@ public class Merger {
             if (manifest == null || manifest.getPackageName() == null)
                 throw new java.util.zip.ZipException("Missing APK manifest");
             if (!force && packageName != null && (!packageName.equals(manifest.getPackageName())
-                    || !java.util.Objects.equals(version, manifest.getVersionCode())))
+                    || !java.util.Objects.equals(version, manifest.getVersionCode())
+                    || versionMajor != versionCodeMajor(manifest)))
                 throw new SplitArchive.Failure(SplitArchive.Problem.MIXED);
             packageName = manifest.getPackageName();
             version = manifest.getVersionCode();
+            versionMajor = versionCodeMajor(manifest);
             if (!splits.add(manifest.getSplit()))
                 throw new SplitArchive.Failure(SplitArchive.Problem.MIXED);
             if (!manifest.isSplit())
@@ -132,6 +136,18 @@ public class Merger {
         }
         if (!base)
             throw new SplitArchive.Failure(SplitArchive.Problem.MISSING_BASE);
+    }
+
+    @SuppressLint("InlinedApi")
+    private static int versionCodeMajor(AndroidManifestBlock manifest) {
+        ResXmlElement element = manifest.getManifestElement();
+        if (element == null) return 0;
+        // Compile-time resource ID, not an API 28 runtime call: safe for API 19 parsing.
+        ResXmlAttribute attribute = element.searchAttributeByResourceId(android.R.attr.versionCodeMajor);
+        // Binary XML can encode the integer major component as DEC or HEX.
+        if (attribute == null || (attribute.getValueType() != ValueType.DEC
+                && attribute.getValueType() != ValueType.HEX)) return 0;
+        return attribute.getData();
     }
 
     private void loadArchive(Uri splitApkUri, List<String> splitsToNotInclude, ApkBundle bundle)

@@ -663,6 +663,11 @@ Artifact commands, manifests, hashes, and dumps are under
 `build/session-reliability/clean-provenance-artifacts/`. This confirms packaging,
 not execution on API 19 or 20. A legacy-device cold launch is still required.
 
+`build/session-reliability/clean-provenance-smoke.log` records the rebuilt debug
+APK passing the core merge smoke check on API 31 `emulator-5554`. All four outputs
+passed CRC, signature, and 16 KiB alignment checks and had identical hashes. See
+`build/session-reliability/clean-smoke-output-check/verification.log`.
+
 ## Truncated archive checks
 
 `build/session-reliability/truncated-archive-host/java.log` records all 16
@@ -671,7 +676,23 @@ a truncated end record and an invalid compressed payload. Failed extraction
 removes the partial module but preserves an earlier completed module.
 Extraction is not transactional. These new cases have not run on Android.
 
-`build/session-reliability/clean-provenance-smoke.log` records the rebuilt debug
-APK passing the core merge smoke check on API 31 `emulator-5554`. All four outputs
-passed CRC, signature, and 16 KiB alignment checks and had identical hashes. See
-`build/session-reliability/clean-smoke-output-check/verification.log`.
+## Split version compatibility
+
+Strict validation compares both `versionCode` and `versionCodeMajor`. A missing
+major component means zero. The major component is read by Android attribute ID,
+not by an unnamespaced attribute name. Decimal and hexadecimal integer encodings
+are supported. Force still permits version mismatches; duplicate split identities
+remain invalid even with Force enabled.
+
+```powershell
+& ./scripts/tests/android/run-merge-regression.ps1 -SkipBuild -TestMode VersionValidation
+```
+
+- `build/session-reliability/version-validation-build.log`: debug and release
+  assembly and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/version-validation-device.log`: eleven validator
+  cases and rejection of a generated mixed-major archive passed on API 31
+  `emulator-5554`. No output was published for the rejected archive.
+
+Preferences were restored exactly and temporary test packages were removed.
+These fixtures do not establish API 19 runtime behavior.

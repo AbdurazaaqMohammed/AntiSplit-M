@@ -1443,6 +1443,42 @@ public final class MergeBatchTest extends Instrumentation {
         }
     }
 
+    private void versionValidation() throws Exception {
+        File root = new File(activity.getCacheDir(), "version-validation-" + java.util.UUID.randomUUID());
+        File destination = new File(root, "outputs");
+        if (!destination.mkdirs()) throw new AssertionError("Cannot create version fixtures");
+        File archive = VersionValidationTest.run(this, activity, root);
+        String[] keys = {"saveMode", "outputFolder", "signApk", "force", "selectSplitsForDevice"};
+        Object[] previous = new Object[keys.length];
+        mainChecked(() -> {
+            Object settings = field(activity, "settings");
+            for (int i = 0; i < keys.length; i++) previous[i] = field(settings, keys[i]);
+        });
+        try {
+            mainChecked(() -> {
+                Object settings = field(activity, "settings");
+                set(settings, "saveMode", 2);
+                set(settings, "outputFolder", destination.getPath());
+                set(settings, "signApk", false);
+                set(settings, "force", false);
+                set(settings, "selectSplitsForDevice", false);
+                invoke(field(activity, "merger"), "mergeArchive", new Class<?>[]{Uri.class, List.class}, Uri.fromFile(archive), null);
+            });
+            awaitMerge();
+            fileCount(destination, 0);
+            checkStatus("merge_failed_title");
+            mainChecked(() -> {
+                if (!(Boolean) field(field(activity, "retained"), "mergeFailed"))
+                    throw new AssertionError("Major mismatch did not retain merge failure");
+            });
+        } finally {
+            mainChecked(() -> {
+                Object settings = field(activity, "settings");
+                for (int i = 0; i < keys.length; i++) set(settings, keys[i], previous[i]);
+            });
+        }
+    }
+
     private void coreMergeSmoke(File first, File bad, File last) throws Exception {
         merge(first);
         checkOutputs(1);
@@ -1476,13 +1512,19 @@ public final class MergeBatchTest extends Instrumentation {
         int code = Activity.RESULT_CANCELED;
         try {
             if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode) && !"UriSave".equals(testMode)
-                    && !"DensitySelection".equals(testMode) && !"MergeSmoke".equals(testMode))
+                    && !"DensitySelection".equals(testMode) && !"MergeSmoke".equals(testMode) && !"VersionValidation".equals(testMode))
                 throw new IllegalArgumentException("Unknown testMode: " + testMode);
             Intent launch = new Intent().setClassName(getTargetContext().getPackageName(),
                     "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = startActivitySync(launch);
             waitForIdleSync();
+            if ("VersionValidation".equals(testMode)) {
+                versionValidation();
+                result.putString("stream", "PASS version validation checks\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             if ("DensitySelection".equals(testMode)) {
                 densitySelection();
                 result.putString("stream", "PASS density selection checks\n");
