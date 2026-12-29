@@ -649,3 +649,21 @@ API 31 `emulator-5554`. All four outputs passed ZIP CRC, signature, and
 `zipalign -c -P 16 4` checks and had identical SHA-256 hashes. Output evidence is
 in `build/session-reliability/merge-smoke-output-check/verification.log`.
 Preference bytes and backup-file absence were restored exactly.
+
+## Clean-build provenance and legacy packaging
+
+`build/session-reliability/clean-provenance-build.log` records a clean debug and
+release build plus debug lint: 0 errors and 491 warnings. The regenerated merger
+reports reference this checkout. Both packaged manifests use
+`androidx.multidex.MultiDexApplication`. SDK `dexdump` confirms that the bootstrap,
+`MultiDex`, and its API-19 implementation are defined in primary `classes.dex`.
+The debug APK contains three DEX files; the release APK contains two.
+
+Artifact commands, manifests, hashes, and dumps are under
+`build/session-reliability/clean-provenance-artifacts/`. This confirms packaging,
+not execution on API 19 or 20. A legacy-device cold launch is still required.
+
+`build/session-reliability/clean-provenance-smoke.log` records the rebuilt debug
+APK passing the core merge smoke check on API 31 `emulator-5554`. All four outputs
+passed CRC, signature, and 16 KiB alignment checks and had identical hashes. See
+`build/session-reliability/clean-smoke-output-check/verification.log`.
