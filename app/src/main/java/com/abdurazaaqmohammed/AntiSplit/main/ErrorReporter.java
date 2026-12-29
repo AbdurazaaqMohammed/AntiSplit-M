@@ -51,7 +51,27 @@ public final class ErrorReporter {
         report(error, true);
     }
 
+    String diagnostic(Throwable error, boolean saving) {
+        return resources.getString(error instanceof OutOfMemoryError
+                ? R.string.out_of_memory_message : diagnose(error, saving));
+    }
+
+    void showInline(CharSequence hint) {
+        errorField.setText(hint == null ? "" : hint);
+        errorField.setVisibility(hint == null || hint.length() == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    void showFailureDialog(Throwable error, boolean saving) {
+        reportDialog(error, saving);
+    }
+
     private void report(Throwable error, boolean saving) {
+        if (error == null || activity.isFinishing() || activity.isDestroyed()) return;
+        showInline(diagnostic(error, saving));
+        reportDialog(error, saving);
+    }
+
+    private void reportDialog(Throwable error, boolean saving) {
         if (error instanceof OutOfMemoryError) {
             showOutOfMemory();
             return;
@@ -148,8 +168,6 @@ public final class ErrorReporter {
                 .append(AppVersion.name(activity)).append('\n')
                 .append("Storage permission granted: ")
                 .append(!FileUtils.doesNotHaveStoragePerm(activity));
-        errorField.setText(dialogText);
-        errorField.setVisibility(View.VISIBLE);
 
         String body = issueText.toString();
         if (body.length() > MAX_ISSUE_LENGTH)

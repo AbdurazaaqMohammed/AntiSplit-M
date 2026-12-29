@@ -39,10 +39,12 @@ final class SaveState {
     static void complete(MainActivity.ResultState state, Operation operation, String name,
             String path, Throwable error, boolean cancelled) {
         if (state.activeSave != operation) return;
-        if (error != null) state.saveFailed = true;
-        if (error == null && !cancelled)
+        if (error != null) state.saveFailures.put(operation.apk, error);
+        if (error == null && !cancelled) {
+            state.saveFailures.remove(operation.apk);
             state.results.saved(operation.apk,
                     name == null || name.isEmpty() ? operation.apk.outputName : name);
+        }
         state.activeSave = null;
         state.saveMessages.add(new Completion(path, error, cancelled));
         state.notifySaveOwner();

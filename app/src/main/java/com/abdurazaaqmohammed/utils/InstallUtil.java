@@ -16,6 +16,8 @@ public class InstallUtil {
                 .setData(uri);
         try {
             context.startActivity(intent);
+        } catch (SecurityException denied) {
+            Toast.makeText(context, R.string.install_failed, Toast.LENGTH_LONG).show();
         } catch (ActivityNotFoundException firstError) {
             try {
                 context.startActivity(new Intent(Intent.ACTION_VIEW)

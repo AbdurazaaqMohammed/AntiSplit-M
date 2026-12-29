@@ -55,6 +55,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -101,7 +102,11 @@ public class MainActivity extends AppCompatActivity {
         int status;
         String log;
         String error;
-        boolean saveFailed;
+        final IdentityHashMap<MergeController.MergedApk, Throwable> saveFailures =
+                new IdentityHashMap<>();
+        String mergeError;
+        boolean errorSaveOwned;
+        boolean mergeFailed;
         final ArrayDeque<MergeController.MergedApk> saveQueue = new ArrayDeque<>();
         SaveState.Operation activeSave;
         final ArrayDeque<SaveState.Completion> saveMessages = new ArrayDeque<>();
@@ -165,7 +170,7 @@ public class MainActivity extends AppCompatActivity {
         setupButtons();
         if (batchStatus != 0) {
             logger.restore(retained.log);
-            if (retained.error != null && !retained.error.isEmpty()) {
+            if (!retained.errorSaveOwned && retained.error != null && !retained.error.isEmpty()) {
                 TextView error = findViewById(R.id.errorField);
                 error.setText(retained.error);
                 error.setVisibility(View.VISIBLE);
@@ -361,7 +366,14 @@ public class MainActivity extends AppCompatActivity {
             if (destroyed || isFinishing() || isDestroyed()) return;
             clearLog();
             results.beginBatch();
-            retained.saveFailed = false;
+            Set<MergeController.MergedApk> remaining = Collections.newSetFromMap(
+                    new IdentityHashMap<>());
+            remaining.addAll(results.snapshot());
+            retained.saveFailures.keySet().retainAll(remaining);
+            retained.mergeError = null;
+            retained.error = null;
+            retained.errorSaveOwned = false;
+            retained.mergeFailed = false;
             merging = true;
             batchStatus = R.string.expressive_working;
             cancelButton.setEnabled(true);
@@ -380,18 +392,20 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void onMergeFailed(Throwable error) {
             if (destroyed || isFinishing() || isDestroyed()) return;
+            retained.mergeFailed = true;
+            retained.mergeError = errors.diagnostic(error, false);
             batchStatus = R.string.merge_failed_title;
-            errors.show(error);
+            reconcileInlineError();
+            errors.showFailureDialog(error, false);
         }
 
         @Override
         public void onBatchFinished(boolean cancelled) {
             if (destroyed || isFinishing() || isDestroyed()) return;
             merging = false;
-            if (batchStatus == R.string.merge_failed_title) {
-                if (results.producedOutput()) batchStatus = R.string.expressive_finished_errors;
-            } else if (retained.saveFailed) {
-                batchStatus = R.string.expressive_finished_errors;
+            if (retained.mergeFailed) {
+                batchStatus = results.producedOutput()
+                        ? R.string.expressive_finished_errors : R.string.merge_failed_title;
             } else {
                 batchStatus = cancelled || !results.producedOutput()
                         ? R.string.merge_cancelled : R.string.expressive_finished;
@@ -425,18 +439,14 @@ public class MainActivity extends AppCompatActivity {
 
     private void drainSaves() {
         if (destroyed || isFinishing() || isDestroyed() || !retained.isSaveOwner(this)) return;
-        if (retained.saveFailed && batchStatus == R.string.expressive_finished)
-            batchStatus = R.string.expressive_finished_errors;
         while (!retained.saveMessages.isEmpty()) {
             SaveState.Completion completion = retained.saveMessages.remove();
             if (completion.error != null) {
-                errors.showSaveError(completion.error);
+                errors.showFailureDialog(completion.error, true);
             } else if (!completion.cancelled) {
                 if (completion.outputPath != null)
                     logger.logMessage(rss.getString(R.string.output) + completion.outputPath);
                 logger.logMessage(R.string.success_saved);
-                if (!retained.saveFailed && batchStatus == R.string.expressive_finished)
-                    errors.clearError();
             }
         }
         saveNextApk();
@@ -585,7 +595,12 @@ public class MainActivity extends AppCompatActivity {
         destroyed = true;
         if (retained != null) retained.detach(this);
         if (isChangingConfigurations()) {
-            retained.status = merging ? R.string.merge_cancelled : batchStatus;
+            retained.status = merging
+                    ? (retained.mergeFailed
+                            ? (results.producedOutput() ? R.string.expressive_finished_errors
+                                    : R.string.merge_failed_title)
+                            : R.string.merge_cancelled)
+                    : batchStatus;
             retained.log = logger.getText().toString();
             retained.error = ((TextView) findViewById(R.id.errorField)).getText().toString();
         }
@@ -690,7 +705,29 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.mergeIllustration).setVisibility(compact ? View.GONE : View.VISIBLE);
     }
 
+    private void reconcileInlineError() {
+        if (retained.mergeError != null) {
+            errors.showInline(retained.mergeError);
+            retained.errorSaveOwned = false;
+            return;
+        }
+        for (MergeController.MergedApk apk : results.snapshot()) {
+            Throwable failure = retained.saveFailures.get(apk);
+            if (failure != null) {
+                errors.showInline(errors.diagnostic(failure, true));
+                retained.errorSaveOwned = true;
+                return;
+            }
+        }
+        if (retained.errorSaveOwned) {
+            errors.clearError();
+            retained.error = null;
+            retained.errorSaveOwned = false;
+        }
+    }
+
     private void renderStatus() {
+        reconcileInlineError();
         boolean busy = loading || merging || retained.activeSave != null;
         ((MaterialToolbar) findViewById(R.id.toolbar)).getMenu().findItem(R.id.settingsButton)
                 .setEnabled(!busy);
@@ -705,6 +742,8 @@ public class MainActivity extends AppCompatActivity {
         int label = batchStatus;
         if (loading) label = R.string.expressive_loading;
         else if (!merging && retained.activeSave != null) label = R.string.saving;
+        else if (batchStatus == R.string.expressive_finished && !retained.saveFailures.isEmpty())
+            label = R.string.expressive_finished_errors;
         else if (result != null && batchStatus == R.string.expressive_finished)
             label = results.savedName() == null ? R.string.apk_not_saved : R.string.apk_saved;
         View card = findViewById(R.id.logCard);
@@ -731,9 +770,11 @@ public class MainActivity extends AppCompatActivity {
 
     void reportError(Throwable error) {
         clearLog();
+        retained.mergeFailed = true;
+        retained.mergeError = errors.diagnostic(error, false);
         batchStatus = R.string.merge_failed_title;
         renderStatus();
-        errors.show(error);
+        errors.showFailureDialog(error, false);
     }
 
     void reportError(CharSequence message) {

@@ -654,6 +654,197 @@ public final class MergeBatchTest extends Instrumentation {
         report("PASS Pairip warning interruption: visible dialog dismissed; late show skipped");
     }
 
+    @SuppressWarnings("unchecked") private void cancellationStatus(File source) throws Exception {
+        Object produced = apk(source, "callback-only.apk");
+        mainChecked(() -> {
+            Object results = field(activity, "results");
+            List<Object> files = (List<Object>) field(results, "files");
+            List<Object> originalFiles = new ArrayList<>(files);
+            Map<Object, String> originalNames = new java.util.IdentityHashMap<>(saved());
+            Object selected = field(results, "selected");
+            Object batchStart = field(results, "batchStart");
+            Object retained = field(activity, "retained");
+            Object mergeFailed = field(retained, "mergeFailed");
+            Object status = field(activity, "batchStatus");
+            Object merging = field(activity, "merging");
+            Object listener = field(activity, "mergeListener");
+            try {
+                for (int variant = 0; variant < 3; variant++) {
+                    invoke(listener, "onMergeStarted", new Class<?>[0]);
+                    if (variant < 2) invoke(listener, "onMergeFailed", new Class<?>[]{Throwable.class},
+                            new java.io.IOException("Injected callback failure"));
+                    if (variant == 1) addResult(produced); // No auto-save and no actual worker.
+                    ((android.view.View) field(activity, "cancelButton")).performClick();
+                    int cancelling = activity.getResources().getIdentifier(
+                            "merge_cancelling", "string", activity.getPackageName());
+                    if (!Integer.valueOf(cancelling).equals(field(activity, "batchStatus")))
+                        throw new AssertionError("Cancel did not replace the display status");
+                    invoke(listener, "onBatchFinished", new Class<?>[]{boolean.class}, true);
+                    String expected = variant == 0 ? "merge_failed_title"
+                            : variant == 1 ? "expressive_finished_errors" : "merge_cancelled";
+                    int id = activity.getResources().getIdentifier(expected, "string", activity.getPackageName());
+                    TextView label = activity.findViewById(activity.getResources().getIdentifier(
+                            "mergeStatus", "id", activity.getPackageName()));
+                    if (!Integer.valueOf(id).equals(field(activity, "batchStatus"))
+                            || !activity.getString(id).equals(label.getText().toString()))
+                        throw new AssertionError("Wrong callback cancellation outcome: " + expected);
+                }
+            } finally {
+                files.clear();
+                files.addAll(originalFiles);
+                saved().clear();
+                saved().putAll(originalNames);
+                set(results, "selected", selected);
+                set(results, "batchStart", batchStart);
+                set(retained, "mergeFailed", mergeFailed);
+                set(activity, "batchStatus", status);
+                set(activity, "merging", merging);
+                invoke(activity, "renderStatus", new Class<?>[0]);
+            }
+        });
+        report("PASS cancellation status callbacks: failure retained with/without output; cancellation-only control");
+    }
+
+    @SuppressWarnings("unchecked") private Map<Object, Throwable> saveFailures() throws Exception {
+        return (Map<Object, Throwable>) field(field(activity, "retained"), "saveFailures");
+    }
+
+    private void retryWarning(boolean expected) {
+        mainChecked(() -> {
+            TextView error = activity.findViewById(activity.getResources().getIdentifier(
+                    "errorField", "id", activity.getPackageName()));
+            if (expected != (error.length() > 0 && error.getVisibility() == android.view.View.VISIBLE))
+                throw new AssertionError("Wrong inline retry warning: " + error.getText());
+        });
+    }
+
+    @SuppressWarnings("unchecked") private void perOutputRetries(File source) throws Exception {
+        File directory = new File(output.getParentFile(), "retry-" + java.util.UUID.randomUUID());
+        if (!directory.mkdir()) throw new AssertionError("Cannot create retry directory");
+        File blocker = new File(directory, "not-a-directory");
+        try (FileOutputStream out = new FileOutputStream(blocker)) { out.write(1); }
+        Object a = apk(source, "retry-a.apk");
+        Object b = apk(source, "retry-b.apk");
+        List<Object> originalFiles = new ArrayList<>();
+        Map<Object, String> originalNames = new java.util.IdentityHashMap<>();
+        Map<Object, Throwable> originalFailures = new java.util.IdentityHashMap<>();
+        Map<String, Object> resultFields = new java.util.HashMap<>();
+        Map<String, Object> stateFields = new java.util.HashMap<>();
+        Object[] originalSettings = new Object[2];
+        Object[] originalStatus = new Object[1];
+        mainChecked(() -> {
+            Object results = field(activity, "results");
+            originalFiles.addAll((List<Object>) field(results, "files"));
+            originalNames.putAll(saved());
+            originalFailures.putAll(saveFailures());
+            for (String name : new String[]{"selected", "batchStart"}) resultFields.put(name, field(results, name));
+            Object retained = field(activity, "retained");
+            for (String name : new String[]{"status", "log", "error", "mergeError", "errorSaveOwned", "mergeFailed"})
+                stateFields.put(name, field(retained, name));
+            originalStatus[0] = field(activity, "batchStatus");
+            Object settings = field(activity, "settings");
+            originalSettings[0] = field(settings, "saveMode");
+            originalSettings[1] = field(settings, "outputFolder");
+        });
+        try {
+            mainChecked(() -> {
+                // Isolate these test-only retry results from earlier deliberate failures.
+                ((List<?>) field(field(activity, "results"), "files")).clear();
+                saved().clear();
+                saveFailures().clear();
+                Object listener = field(activity, "mergeListener");
+                invoke(listener, "onMergeStarted", new Class<?>[0]);
+                addResult(a);
+                addResult(b);
+                invoke(listener, "onBatchFinished", new Class<?>[]{boolean.class}, false);
+                Object settings = field(activity, "settings");
+                set(settings, "saveMode", 2);
+                set(settings, "outputFolder", blocker.getPath());
+                startSave(a, false);
+                queue().add(b);
+            });
+            awaitSaves();
+            mainChecked(() -> {
+                if (saveFailures().size() != 2 || !saveFailures().containsKey(a) || !saveFailures().containsKey(b))
+                    throw new AssertionError("Both valid-source saves must fail separately");
+            });
+            recreateActivity();
+            checkStatus("expressive_finished_errors");
+            retryWarning(true);
+            IntentFilter filter = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+            filter.addCategory(Intent.CATEGORY_OPENABLE);
+            filter.addDataType("application/vnd.android.package-archive");
+            ActivityMonitor picker = new ActivityMonitor(filter, null, true);
+            addMonitor(picker);
+            try {
+                mainChecked(() -> {
+                    startSave(a, true);
+                    pickerResult(Activity.RESULT_CANCELED, null);
+                    if (saveFailures().size() != 2) throw new AssertionError("Cancelled retry cleared failure");
+                });
+            } finally { removeMonitor(picker); }
+            mainChecked(() -> {
+                set(field(activity, "settings"), "outputFolder", directory.getPath());
+                startSave(a, false);
+            });
+            awaitSaves();
+            sameBytes(source, new File(directory, "retry-a.apk"));
+            mainChecked(() -> {
+                if (saveFailures().size() != 1 || !saveFailures().containsKey(b) || saved().get(a) == null)
+                    throw new AssertionError("Retry A cleared another APK failure");
+            });
+            checkStatus("expressive_finished_errors");
+            retryWarning(true);
+            mainChecked(() -> startSave(b, false));
+            awaitSaves();
+            sameBytes(source, new File(directory, "retry-b.apk"));
+            mainChecked(() -> {
+                if (!saveFailures().isEmpty() || saved().get(b) == null)
+                    throw new AssertionError("Retry B did not clear its failure");
+            });
+            checkStatus("apk_saved");
+            retryWarning(false);
+            // A successful save must not remove a separate merge diagnostic.
+            mainChecked(() -> {
+                Object listener = field(activity, "mergeListener");
+                invoke(listener, "onMergeStarted", new Class<?>[0]);
+                addResult(a);
+                invoke(listener, "onMergeFailed", new Class<?>[]{Throwable.class}, new java.io.IOException("Retry control"));
+                invoke(listener, "onBatchFinished", new Class<?>[]{boolean.class}, false);
+                startSave(a, false);
+            });
+            awaitSaves();
+            checkStatus("expressive_finished_errors");
+            retryWarning(true);
+            mainChecked(() -> {
+                Object retained = field(activity, "retained");
+                if (!(Boolean) field(retained, "mergeFailed") || field(retained, "mergeError") == null
+                        || !saveFailures().isEmpty()) throw new AssertionError("Save success removed merge failure");
+            });
+            fileCount(directory, 4); // blocker, A, B, collision-safe A retry
+            report("PASS per-output retries: cancellation retains failures; each success clears only its APK; merge error survives");
+        } finally {
+            mainChecked(() -> {
+                Object results = field(activity, "results");
+                List<Object> files = (List<Object>) field(results, "files");
+                files.clear();
+                files.addAll(originalFiles);
+                saved().clear();
+                saved().putAll(originalNames);
+                saveFailures().clear();
+                saveFailures().putAll(originalFailures);
+                for (Map.Entry<String, Object> entry : resultFields.entrySet()) set(results, entry.getKey(), entry.getValue());
+                Object retained = field(activity, "retained");
+                for (Map.Entry<String, Object> entry : stateFields.entrySet()) set(retained, entry.getKey(), entry.getValue());
+                set(activity, "batchStatus", originalStatus[0]);
+                Object settings = field(activity, "settings");
+                set(settings, "saveMode", originalSettings[0]);
+                set(settings, "outputFolder", originalSettings[1]);
+                invoke(activity, "renderStatus", new Class<?>[0]);
+            });
+        }
+    }
+
     private void lifecycleSaves(File source) throws Exception {
         File directory = new File(output.getParentFile(), "lifecycle");
         if (!directory.mkdir()) throw new AssertionError("Cannot create lifecycle folder");
@@ -927,9 +1118,34 @@ public final class MergeBatchTest extends Instrumentation {
             if (metadataOutput == null) throw new AssertionError("Metadata batch lost valid input");
             samePayloads(archiveOutput, metadataOutput);
             report("PASS inaccessible metadata: unreadable first archive failed; later archive saved once");
+            List<String> beforeInstalled = Arrays.asList(output.list());
+            mainChecked(() -> invoke(field(activity, "merger"), "mergeInstalledApp",
+                    new Class<?>[]{String.class}, "dev.antisplit.regression.sample"));
+            awaitMerge();
+            checkOutputs(11);
+            checkStatus("apk_saved");
+            File installedOutput = null;
+            for (File file : output.listFiles()) {
+                if (!beforeInstalled.contains(file.getName())) {
+                    if (installedOutput != null) throw new AssertionError("Installed merge saved twice");
+                    installedOutput = file;
+                }
+            }
+            if (installedOutput == null) throw new AssertionError("Installed merge produced no output");
+            samePayloads(archiveOutput, installedOutput);
+            mainChecked(() -> {
+                Object current = invoke(field(activity, "results"), "current", new Class<?>[0]);
+                if (!((List<?>) field(current, "sourceUris")).isEmpty())
+                    throw new AssertionError("Installed merge exposed source URIs");
+            });
+            report("PASS installed split app: one valid output; resources/native marker retained; source URIs empty");
             lifecycleSaves(archiveOutput);
             retainedCleanup(archiveOutput);
             warningInterruption();
+            cancellationStatus(archiveOutput);
+            perOutputRetries(archiveOutput);
+            InstallLaunchTest.run(this, activity);
+            report("PASS installer launch error handling");
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;

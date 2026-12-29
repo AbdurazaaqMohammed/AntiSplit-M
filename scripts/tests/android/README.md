@@ -284,3 +284,31 @@ change protection behavior. Window checks use test-only framework reflection.
   on API 31 x86_64 `emulator-5554`, including both cleanup and warning cases.
 - `build/session-reliability/cleanup-host/test.log`: result ownership checks
   passed, including defensive snapshot identity, order, and isolation.
+
+## Save retries, cancellation status, and installer launches
+
+Save failures belong to individual results. A successful retry clears only that
+result's failure. Cancelling a retry keeps the failure. A separate merge error
+still takes priority. The runner checks these cases across Activity recreation.
+
+Cancellation-status checks invoke the merge callbacks and the Cancel button.
+They cover failures with and without output, plus cancellation without a failure.
+They do not establish cancellation of a provider blocked inside a read call.
+
+The runner also installs a locally generated, code-free split app and merges it
+through the installed-app path. It refuses to replace an existing fixture
+package. It removes the fixture after the run. `-FixtureSetupOnly` checks fixture
+installation and cleanup without running instrumentation.
+
+Installer-launch tests inject success, missing-handler, and permission-denial
+outcomes through a context wrapper. They do not open the real installer.
+
+- `build/session-reliability/retry-build.log`: debug assembly, debug lint, and
+  release assembly passed. Lint reported 0 errors and 491 warnings.
+- `build/session-reliability/retry-merge.log`: all integration checks passed on
+  API 31 x86_64 `emulator-5554`, including installed-app merging and save retries.
+- `build/merge-integration/fixture-install.log` and `fixture-cleanup.log`:
+  fixture installation and removal succeeded.
+
+The installed debug APK matched the candidate SHA-256 hash. The storage app-op
+was restored to `default`. Both temporary test packages were absent after the run.
