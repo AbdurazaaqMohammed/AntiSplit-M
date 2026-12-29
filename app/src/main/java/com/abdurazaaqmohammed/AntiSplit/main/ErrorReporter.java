@@ -126,6 +126,10 @@ public final class ErrorReporter {
 
     public void clear() {
         logField.setText("");
+        clearError();
+    }
+
+    public void clearError() {
         errorField.setText("");
         errorField.setVisibility(View.GONE);
     }

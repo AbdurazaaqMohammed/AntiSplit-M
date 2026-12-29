@@ -121,7 +121,8 @@ public final class MergeController {
             return;
         cancelled = false;
         running = true;
-        handler.post(listener::onMergeStarted);
+        // All submissions come from the UI. Reset the log before the worker can write to it.
+        listener.onMergeStarted();
 
         BackgroundTask.submit(
                 () -> runBatch(mode, sources, excludedSplits, packageName),

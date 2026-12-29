@@ -55,6 +55,8 @@ public class DeviceSpecsUtil {
     public List<String> getSplitsForDevice(Uri archiveUri) throws IOException {
         List<String> splits = getListOfSplits(archiveUri);
         Selection selection = selectionFor(splits);
+        if (selection.abiFallback && logger != null)
+            logger.logMessage("No matching device architecture. Keeping all architectures.");
         List<String> excluded = new ArrayList<>();
         for (String split : splits)
             if (!selection.includes(split)) excluded.add(split);
@@ -62,10 +64,7 @@ public class DeviceSpecsUtil {
     }
 
     public Selection selectionFor(List<String> splits) {
-        Selection selection = new Selection(splits, primaryAbi(), density, language);
-        if (selection.abiFallback && logger != null)
-            logger.logMessage("No matching device architecture. Keeping all architectures.");
-        return selection;
+        return new Selection(splits, primaryAbi(), density, language);
     }
 
     /** Compute once on the worker. Both the picker and automatic merge use these matches. */

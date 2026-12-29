@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="192dp"
+    android:height="108dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- An open orbit keeps the composition light in both dark and light themes. -->
+    <path android:fillColor="?attr/colorSurfaceContainerLow"
+        android:pathData="M160,8a82,82 0,1 1,0 164a82,82 0,1 1,0 -164" />
+    <path android:fillColor="@android:color/transparent"
+        android:strokeColor="?attr/colorOutlineVariant" android:strokeWidth="1"
+        android:pathData="M22,145L298,145M33,34L39,34M36,31L36,37M277,39L285,39M281,35L281,43" />
+    <!-- Two split documents converge into the final package. -->
+    <path android:fillColor="@android:color/transparent"
+        android:strokeColor="?attr/colorOutline" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M99,66L125,66Q137,66 137,78L137,92M99,119L125,119Q137,119 137,107L137,92L179,92M171,85L179,92L171,99" />
+    <group android:rotation="-9" android:pivotX="69" android:pivotY="61">
+        <path android:fillColor="?attr/colorSecondaryContainer"
+            android:pathData="M48,29L78,29L94,45L94,86Q94,94 86,94L48,94Q40,94 40,86L40,37Q40,29 48,29" />
+        <path android:fillColor="?attr/colorOnSecondaryContainer" android:fillAlpha="0.18"
+            android:pathData="M78,29L78,41Q78,45 82,45L94,45Z" />
+        <path android:fillColor="@android:color/transparent"
+            android:strokeColor="?attr/colorOnSecondaryContainer" android:strokeWidth="2.5"
+            android:strokeLineCap="round" android:pathData="M53,62L78,62M53,71L70,71" />
+    </group>
+    <group android:rotation="7" android:pivotX="77" android:pivotY="115">
+        <path android:fillColor="?attr/colorTertiaryContainer"
+            android:pathData="M55,84L85,84L101,100L101,141Q101,149 93,149L55,149Q47,149 47,141L47,92Q47,84 55,84" />
+        <path android:fillColor="?attr/colorOnTertiaryContainer" android:fillAlpha="0.18"
+            android:pathData="M85,84L85,96Q85,100 89,100L101,100Z" />
+        <path android:fillColor="@android:color/transparent"
+            android:strokeColor="?attr/colorOnTertiaryContainer" android:strokeWidth="2.5"
+            android:strokeLineCap="round" android:pathData="M60,117L85,117M60,126L77,126" />
+    </group>
+    <!-- The main file uses the primary pair, rather than a fixed brand color. -->
+    <path android:fillColor="?attr/colorPrimaryContainer"
+        android:pathData="M202,26L247,26L275,54L275,136Q275,148 263,148L202,148Q190,148 190,136L190,38Q190,26 202,26" />
+    <path android:fillColor="?attr/colorPrimary" android:fillAlpha="0.18"
+        android:pathData="M247,26L247,47Q247,54 254,54L275,54Z" />
+    <!-- A simple Android package mark, without text that needs translation. -->
+    <path android:fillColor="?attr/colorOnPrimaryContainer"
+        android:pathData="M211,94Q212,78 232,78Q252,78 253,94Z" />
+    <path android:fillColor="@android:color/transparent"
+        android:strokeColor="?attr/colorOnPrimaryContainer" android:strokeWidth="2.5"
+        android:strokeLineCap="round" android:pathData="M219,81L214,73M245,81L250,73" />
+    <path android:fillColor="?attr/colorPrimaryContainer"
+        android:pathData="M221,86a2,2 0,1 1,0 4a2,2 0,1 1,0 -4M243,86a2,2 0,1 1,0 4a2,2 0,1 1,0 -4" />
+    <path android:fillColor="?attr/colorOnPrimaryContainer" android:fillAlpha="0.45"
+        android:pathData="M216,106L248,106Q250,106 250,108Q250,110 248,110L216,110Q214,110 214,108Q214,106 216,106M222,116L242,116Q244,116 244,118Q244,120 242,120L222,120Q220,120 220,118Q220,116 222,116" />
+    <path android:fillColor="?attr/colorPrimary"
+        android:pathData="M272,126a15,15 0,1 1,0 30a15,15 0,1 1,0 -30" />
+    <path android:fillColor="@android:color/transparent"
+        android:strokeColor="?attr/colorOnPrimary" android:strokeWidth="2.5"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M266,141L270,145L278,137" />
+</vector>

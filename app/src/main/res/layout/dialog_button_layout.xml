@@ -11,12 +11,11 @@
         android:id="@+id/errorD"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="monospace"
         android:paddingStart="24dp"
         android:paddingEnd="24dp"
         android:paddingTop="8dp"
         android:paddingBottom="8dp"
-        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
         android:textColor="?attr/colorOnSurfaceVariant"
         android:textIsSelectable="true" />
 </ScrollView>

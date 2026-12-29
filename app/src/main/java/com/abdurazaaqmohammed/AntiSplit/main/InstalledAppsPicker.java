@@ -42,7 +42,6 @@ public final class InstalledAppsPicker {
     }
 
     public void show() {
-        activity.clearLog();
         activity.setProgressVisible(true);
         BackgroundTask.submit(() -> {
             final List<AppInfo> loadedApps = loadApps();

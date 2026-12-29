@@ -23,30 +23,30 @@ public final class SplitPicker {
         void onSplitsSelected(Uri archiveUri, List<String> excludedSplits);
     }
 
-    private static final int HEADER_COUNT = 5;
-    private static final int INDEX_SELECT_ALL = 0;
-    private static final int INDEX_DEVICE_ALL = 1;
-    private static final int INDEX_DEVICE_ARCHITECTURE = 2;
-    private static final int INDEX_DEVICE_DENSITY = 3;
-    private static final int INDEX_DEVICE_LANGUAGE = 4;
+    private enum Group {
+        ALL(R.string.all), DEVICE(R.string.for_device), ARCHITECTURE(R.string.arch_for_device),
+        DENSITY(R.string.dpi_for_device), LANGUAGE(R.string.lang_for_device);
+
+        final int label;
+
+        Group(int label) { this.label = label; }
+    }
 
     private final MainActivity activity;
     private final DeviceSpecsUtil deviceSpecs;
-    private final MyAPKLogger logger;
     private final Resources resources;
     private final Uri archiveUri;
     private final Listener listener;
+    private final List<Group> groups = new ArrayList<>();
 
     private String[] itemNames;
     private boolean[] checkedItems;
     private DeviceSpecsUtil.Selection selection;
-    private int splitCount;
 
-    public SplitPicker(MainActivity activity, DeviceSpecsUtil deviceSpecs, MyAPKLogger logger,
+    public SplitPicker(MainActivity activity, DeviceSpecsUtil deviceSpecs,
             Uri archiveUri, Listener listener) {
         this.activity = activity;
         this.deviceSpecs = deviceSpecs;
-        this.logger = logger;
         this.resources = activity.getResources();
         this.archiveUri = archiveUri;
         this.listener = listener;
@@ -54,7 +54,6 @@ public final class SplitPicker {
 
     public void show() {
         activity.setProgressVisible(true);
-        logger.logMessage(R.string.searching);
         BackgroundTask.submit(this::loadSplits, activity.getHandler(),
                 this::showDialog, error -> {
                     releaseArchive();
@@ -67,17 +66,19 @@ public final class SplitPicker {
         List<String> splits = deviceSpecs.getListOfSplits(archiveUri);
         Collections.sort(splits, CompareUtils::compareByName);
         selection = deviceSpecs.selectionFor(splits);
-        splitCount = splits.size();
-
-        itemNames = new String[HEADER_COUNT + splitCount];
-        checkedItems = new boolean[HEADER_COUNT + splitCount];
-        itemNames[INDEX_SELECT_ALL] = resources.getString(R.string.all);
-        itemNames[INDEX_DEVICE_ALL] = resources.getString(R.string.for_device);
-        itemNames[INDEX_DEVICE_ARCHITECTURE] = resources.getString(R.string.arch_for_device);
-        itemNames[INDEX_DEVICE_DENSITY] = resources.getString(R.string.dpi_for_device);
-        itemNames[INDEX_DEVICE_LANGUAGE] = resources.getString(R.string.lang_for_device);
-        for (int i = 0; i < splitCount; i++)
-            itemNames[HEADER_COUNT + i] = splits.get(i);
+        for (Group group : Group.values()) {
+            int count = 0;
+            for (String split : splits)
+                if (matches(group, split)) count++;
+            // A preset that selects every file duplicates Select all.
+            if (count > 0 && (group == Group.ALL || count < splits.size())) groups.add(group);
+        }
+        itemNames = new String[groups.size() + splits.size()];
+        checkedItems = new boolean[itemNames.length];
+        for (int i = 0; i < groups.size(); i++)
+            itemNames[i] = resources.getString(groups.get(i).label);
+        for (int i = 0; i < splits.size(); i++)
+            itemNames[groups.size() + i] = splits.get(i);
     }
 
     private void showDialog() {
@@ -92,34 +93,46 @@ public final class SplitPicker {
                 .setNegativeButton(R.string.cancel, (d, which) -> releaseArchive())
                 .setOnCancelListener(d -> releaseArchive())
                 .create();
-        DialogStyler.show(activity, dialog);
-        if (dialog.isShowing())
+        DialogStyler.show(activity, dialog, false);
+        if (dialog.isShowing()) {
             checkBaseApk(dialog);
-        else
+            updateConfirmation(dialog);
+        } else
             releaseArchive();
     }
 
     private void onItemChecked(DialogInterface dialog, int which, boolean isChecked) {
         ListView listView = ((AlertDialog) dialog).getListView();
         checkedItems[which] = isChecked;
-        if (which < HEADER_COUNT) {
-            for (int i = HEADER_COUNT; i < checkedItems.length; i++) {
-                boolean match = matches(which, itemNames[i]);
+        if (which < groups.size()) {
+            Group group = groups.get(which);
+            for (int i = groups.size(); i < checkedItems.length; i++) {
+                boolean match = matches(group, itemNames[i]);
                 // The device preset replaces the selection. Category toggles only change matches.
-                if (match || which == INDEX_DEVICE_ALL)
+                if (match || group == Group.DEVICE)
                     setChecked(listView, i, isChecked && match);
             }
         }
         syncHeaders(listView);
+        updateConfirmation((AlertDialog) dialog);
     }
 
-    private boolean matches(int header, String name) {
+    private void updateConfirmation(AlertDialog dialog) {
+        int selected = 0;
+        for (int i = groups.size(); i < checkedItems.length; i++)
+            if (checkedItems[i]) selected++;
+        dialog.setTitle(resources.getString(R.string.split_selection_count,
+                resources.getString(R.string.select_splits), selected, checkedItems.length - groups.size()));
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(selected > 0);
+    }
+
+    private boolean matches(Group header, String name) {
         switch (header) {
-            case INDEX_SELECT_ALL: return true;
-            case INDEX_DEVICE_ALL: return selection.includes(name);
-            case INDEX_DEVICE_ARCHITECTURE: return selection.architecture(name);
-            case INDEX_DEVICE_DENSITY: return selection.density(name);
-            case INDEX_DEVICE_LANGUAGE: return selection.language(name);
+            case ALL: return true;
+            case DEVICE: return selection.includes(name);
+            case ARCHITECTURE: return selection.architecture(name);
+            case DENSITY: return selection.density(name);
+            case LANGUAGE: return selection.language(name);
             default: throw new IllegalArgumentException("Unknown split group");
         }
     }
@@ -130,27 +143,25 @@ public final class SplitPicker {
     }
 
     private void syncHeaders(ListView listView) {
-        for (int header = 0; header < HEADER_COUNT; header++) {
-            setChecked(listView, header, groupChecked(header));
+        for (int header = 0; header < groups.size(); header++) {
+            setChecked(listView, header, groupChecked(groups.get(header)));
         }
     }
 
-    private boolean groupChecked(int header) {
-        boolean any = false;
-        for (int i = HEADER_COUNT; i < checkedItems.length; i++) {
+    private boolean groupChecked(Group header) {
+        for (int i = groups.size(); i < checkedItems.length; i++) {
             if (matches(header, itemNames[i])) {
                 if (!checkedItems[i]) return false;
-                any = true;
-            } else if (header == INDEX_DEVICE_ALL && checkedItems[i]) {
+            } else if (header == Group.DEVICE && checkedItems[i]) {
                 return false; // The device preset must match exactly.
             }
         }
-        return any;
+        return true;
     }
 
     private void checkBaseApk(AlertDialog dialog) {
         ListView listView = dialog.getListView();
-        for (int i = HEADER_COUNT; i < itemNames.length; i++) {
+        for (int i = groups.size(); i < itemNames.length; i++) {
             if (DeviceSpecsUtil.isBaseApk(itemNames[i])) {
                 setChecked(listView, i, true);
                 syncHeaders(listView);
@@ -165,14 +176,9 @@ public final class SplitPicker {
 
     private void onConfirmed() {
         List<String> excludedSplits = new ArrayList<>();
-        for (int i = HEADER_COUNT; i < checkedItems.length; i++) {
+        for (int i = groups.size(); i < checkedItems.length; i++) {
             if (!checkedItems[i])
                 excludedSplits.add(itemNames[i]);
-        }
-        if (excludedSplits.size() == splitCount) {
-            releaseArchive();
-            activity.reportError(R.string.nothing);
-            return;
         }
         listener.onSplitsSelected(archiveUri, excludedSplits);
     }

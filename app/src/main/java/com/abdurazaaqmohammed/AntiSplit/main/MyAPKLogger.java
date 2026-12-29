@@ -3,10 +3,7 @@ package com.abdurazaaqmohammed.AntiSplit.main;
 import android.content.res.Resources;
 import android.os.Handler;
 import android.os.SystemClock;
-import android.view.View;
 import android.widget.TextView;
-
-import androidx.core.widget.NestedScrollView;
 
 import com.reandroid.apk.APKLogger;
 
@@ -22,19 +19,17 @@ public class MyAPKLogger implements APKLogger {
     private final Resources resources;
     private final AppSettings settings;
     private final TextView logField;
-    private final NestedScrollView scrollView;
     private final StringBuilder buffer = new StringBuilder();
     private final AtomicBoolean updatePending = new AtomicBoolean(false);
     private volatile long lastUpdateTime;
     private volatile long lastVerboseTime;
 
     public MyAPKLogger(Handler handler, Resources resources, AppSettings settings,
-            TextView logField, NestedScrollView scrollView) {
+            TextView logField) {
         this.handler = handler;
         this.resources = resources;
         this.settings = settings;
         this.logField = logField;
-        this.scrollView = scrollView;
     }
 
     @Override
@@ -85,6 +80,15 @@ public class MyAPKLogger implements APKLogger {
         }
     }
 
+    void restore(String text) {
+        if (text == null || text.isEmpty()) return;
+        synchronized (buffer) {
+            buffer.setLength(0);
+            buffer.append(text);
+        }
+        logField.setText(text);
+    }
+
     private void scheduleUpdate() {
         if (!updatePending.compareAndSet(false, true))
             return;
@@ -99,7 +103,6 @@ public class MyAPKLogger implements APKLogger {
             }
             if (!text.contentEquals(logField.getText()))
                 logField.setText(text);
-            scrollView.fullScroll(View.FOCUS_DOWN);
         }, delay);
     }
 }

@@ -1,23 +1,24 @@
 <resources>
     <string name="app_name" translatable="false">AntiSplit M</string>
-    <string name="merge">Choose an APKS, APKM, or XAPK archive, or select the base APK and its splits together.</string>
+    <string name="merge">Choose an APKS, APKM, or XAPK archive. You can also select the base APK and its splits together.</string>
     <string name="success_saved">File saved successfully</string>
     <string name="enable_logs">Enable logs</string>
     <string name="ask">Ask each time</string>
-    <string name="same">Same directory as selected file</string>
-    <string name="grant_storage">Storage permission needed to save to the same dir as the selected file</string>
+    <string name="same">Same folder as the selected file</string>
+    <string name="grant_storage">Allow storage access to save APKs automatically.</string>
     <string name="no_filepath">"Can\'t write to the filepath "</string>
     <string name="output">"Output directory: "</string>
-    <string name="show_dialog">Show dialog allowing selection of which splits to include</string>
+    <string name="show_dialog">Let me choose which splits to include</string>
     <string name="nothing">Nothing selected</string>
-    <string name="all">Select All</string>
-    <string name="for_device">Select all splits for your device specifications</string>
-    <string name="lang_for_device">Select language for your device</string>
-    <string name="arch_for_device">Select architecture for your device</string>
-    <string name="dpi_for_device">Select screen widths for your device</string>
+    <string name="all">Select all</string>
+    <string name="for_device">Select for this device</string>
+    <string name="lang_for_device">Device language</string>
+    <string name="arch_for_device">CPU architecture</string>
+    <string name="dpi_for_device">Screen density</string>
     <string name="select_splits">Select splits</string>
+    <string name="split_selection_count" translatable="false">%1$s (%2$d/%3$d)</string>
     <string name="sign_apk">Sign the APK after merging</string>
-    <string name="automatically_select">Automatically select splits for your device specifications</string>
+    <string name="automatically_select">Automatically select splits for this device</string>
     <string name="sign_failed">Failed to sign APK, saving without signing</string>
     <string name="signing">Signing APK…</string>
     <string name="saving">Saving…</string>
@@ -58,8 +59,8 @@
     <string name="file_save_method">File save method</string>
     <string name="pick_folder">Enter folder</string>
     <string name="not_split">This does not seem to be a split APK (%1$s)</string>
-    <string name="merged">Merged successfully, select where to save</string>
-    <string name="save">save</string>
+    <string name="merged">Choose where to save the APK</string>
+    <string name="save">Save</string>
     <string name="check_file_valid">"Please check that file selected is a valid ZIP/split APK (Try opening in file manager or installing it). If you have it installed but still getting error please try the feature "</string> <!-- select_from_installed_apps -->
     <string name="select_compression_level">Select compression level</string><!-- lower = faster, higher = smaller file -->
     <string name="default_c">Default</string>

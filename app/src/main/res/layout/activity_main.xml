@@ -12,7 +12,8 @@
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_height="wrap_content"
+        android:minHeight="64dp"
         android:background="?attr/colorSurface"
         app:title="@string/app_name"
         app:titleTextAppearance="?attr/textAppearanceTitleLarge"
@@ -23,81 +24,68 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipToPadding="false"
         android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:paddingLeft="24dp"
+            android:paddingRight="24dp"
+            android:paddingBottom="24dp">
 
-            <com.google.android.material.card.MaterialCardView
+            <LinearLayout
+                android:id="@+id/processButtons"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                style="@style/Widget.Material3.CardView.Elevated"
-                app:cardBackgroundColor="?attr/colorPrimaryContainer"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp"
-                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.AntiSplit.Hero">
+                android:orientation="vertical">
 
-                <LinearLayout
-                    android:id="@+id/processButtons"
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/mergeIllustration"
+                    android:layout_width="match_parent"
+                    android:layout_height="180dp"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="20dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    app:srcCompat="@drawable/home_merge_illustration" />
+
+                <com.google.android.material.textview.MaterialTextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="24dp">
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:text="@string/expressive_merge_title"
+                    android:textSize="34sp"
+                    android:textColor="?attr/colorOnSurface" />
 
-                    <androidx.appcompat.widget.AppCompatImageView
-                        android:id="@+id/mergeBadge"
-                        android:layout_width="64dp"
-                        android:layout_height="64dp"
-                        android:layout_marginBottom="16dp"
-                        android:background="@drawable/expressive_badge"
-                        android:padding="16dp"
-                        android:importantForAccessibility="no"
-                        app:srcCompat="@drawable/ic_merge"
-                        app:tint="?attr/colorOnTertiaryContainer" />
+                <com.google.android.material.textview.MaterialTextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/merge"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
-                    <com.google.android.material.textview.MaterialTextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="12dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/expressive_merge_title"
-                        android:textSize="40sp"
-                        android:textColor="?attr/colorOnPrimaryContainer" />
+                <com.abdurazaaqmohammed.AntiSplit.main.ExpressiveButton
+                    android:id="@+id/decodeButton"
+                    style="@style/Widget.AntiSplit.Home.Primary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="28dp"
+                    android:text="@string/merge_action"
+                    app:icon="@drawable/ic_folder_open" />
 
-                    <com.google.android.material.textview.MaterialTextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/merge"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="?attr/colorOnPrimaryContainer" />
-
-                    <com.abdurazaaqmohammed.AntiSplit.main.ExpressiveButton
-                        android:id="@+id/decodeButton"
-                        style="@style/Widget.AntiSplit.PrimaryAction"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="28dp"
-                        android:minHeight="96dp"
-                        app:icon="@drawable/ic_folder_open"
-                        android:text="@string/merge_action" />
-
-                    <com.abdurazaaqmohammed.AntiSplit.main.ExpressiveButton
-                        android:id="@+id/fromAppsButton"
-                        style="@style/Widget.AntiSplit.SecondaryAction"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:minHeight="64dp"
-                        android:textColor="?attr/colorOnSecondaryContainer"
-                        app:backgroundTint="?attr/colorSecondaryContainer"
-                        app:icon="@drawable/ic_apps"
-                        android:text="@string/select_from_installed_apps" />
-
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                <com.abdurazaaqmohammed.AntiSplit.main.ExpressiveButton
+                    android:id="@+id/fromAppsButton"
+                    style="@style/Widget.AntiSplit.Home.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/select_from_installed_apps"
+                    app:icon="@drawable/ic_apps" />
+            </LinearLayout>
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/logCard"
@@ -105,9 +93,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
+                android:visibility="gone"
                 app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
                 app:cardCornerRadius="24dp"
-                app:strokeWidth="0dp">
+                app:strokeColor="?attr/colorOutlineVariant"
+                app:strokeWidth="1dp"
+                tools:visibility="visible">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -121,43 +112,66 @@
                         android:layout_height="wrap_content"
                         android:accessibilityLiveRegion="polite"
                         android:text="@string/expressive_ready"
-                        android:textAppearance="?attr/textAppearanceHeadlineSmall"
+                        android:textAppearance="?attr/textAppearanceTitleMedium"
                         android:textColor="?attr/colorOnSurface" />
 
                     <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/mergeEmptyState"
+                        android:id="@+id/resultFile"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="@string/expressive_waiting"
                         android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textIsSelectable="true"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/nextResult"
+                        style="@style/Widget.AntiSplit.Home.Detail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:visibility="gone" />
 
                     <com.google.android.material.progressindicator.LinearProgressIndicator
                         android:id="@+id/progressIndicator"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
-                        android:layout_marginBottom="20dp"
+                        android:layout_marginBottom="12dp"
                         android:importantForAccessibility="no"
                         android:indeterminate="true"
-                        app:trackThickness="8dp"
-                        app:trackCornerRadius="4dp"
-                        android:visibility="gone" />
+                        android:visibility="gone"
+                        app:trackThickness="6dp"
+                        app:trackCornerRadius="3dp" />
 
                     <com.google.android.material.textview.MaterialTextView
                         android:id="@+id/errorField"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="?attr/colorError"
                         android:textIsSelectable="true"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/logDetailsButton"
+                        style="@style/Widget.AntiSplit.Home.Detail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:singleLine="false"
+                        android:textAllCaps="false"
+                        android:text="@string/show_log"
                         android:visibility="gone" />
 
                     <com.google.android.material.textview.MaterialTextView
                         android:id="@+id/logField"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
                         android:fontFamily="monospace"
                         android:minHeight="0dp"
                         android:textAppearance="?attr/textAppearanceBodySmall"
@@ -174,60 +188,55 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="?attr/colorSurfaceContainer"
-        android:elevation="0dp"
         android:gravity="center"
         android:minHeight="64dp"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp">
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/copyButton"
             style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="wrap_content"
+            android:layout_width="48dp"
             android:layout_height="wrap_content"
             android:contentDescription="@string/copy_log"
-            app:tooltipText="@string/copy_log"
             android:visibility="gone"
+            app:tooltipText="@string/copy_log"
             app:icon="@drawable/copy"
             app:iconTint="?attr/colorOnSurfaceVariant" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/installButton"
-            style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="wrap_content"
+            style="@style/Widget.AntiSplit.Home.Result"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:contentDescription="@string/install"
-            app:tooltipText="@string/install"
-            app:backgroundTint="?attr/colorPrimaryContainer"
-            app:cornerRadius="20dp"
-            android:visibility="gone"
-            app:icon="@drawable/ic_download"
-            app:iconTint="?attr/colorPrimary" />
+            android:layout_weight="1"
+            android:layout_marginLeft="4dp"
+            android:layout_marginRight="4dp"
+            android:text="@string/install"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/saveButton"
-            style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="wrap_content"
+            style="@style/Widget.AntiSplit.Home.ResultPrimary"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:contentDescription="@string/save"
-            app:tooltipText="@string/save"
-            app:backgroundTint="?attr/colorSecondaryContainer"
-            app:cornerRadius="20dp"
-            android:visibility="gone"
-            app:icon="@drawable/ic_save"
-            app:iconTint="?attr/colorPrimary" />
+            android:layout_weight="1"
+            android:layout_marginLeft="4dp"
+            android:layout_marginRight="4dp"
+            android:text="@string/save"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/cancelButton"
             style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="wrap_content"
+            android:layout_width="48dp"
             android:layout_height="wrap_content"
             android:contentDescription="@string/cancel"
-            app:tooltipText="@string/cancel"
             android:visibility="gone"
+            app:tooltipText="@string/cancel"
             app:icon="@drawable/ic_close"
             app:iconTint="?attr/colorError" />
     </com.abdurazaaqmohammed.AntiSplit.main.ActionBarLayout>

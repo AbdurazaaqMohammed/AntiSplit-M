@@ -25,6 +25,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -35,6 +36,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.abdurazaaqmohammed.AntiSplit.R;
 import com.abdurazaaqmohammed.utils.BackgroundTask;
@@ -43,6 +46,7 @@ import com.abdurazaaqmohammed.utils.FileUtils;
 import com.abdurazaaqmohammed.utils.InstallUtil;
 import com.abdurazaaqmohammed.utils.LegacyUtils;
 import com.abdurazaaqmohammed.utils.UpdateUtil;
+import com.abdurazaaqmohammed.utils.UriNames;
 import com.github.paul035.LocaleHelper;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.color.MaterialColors;
@@ -74,19 +78,30 @@ public class MainActivity extends AppCompatActivity {
     private View decodeButton;
     private View fromAppsButton;
     private View progressIndicator;
-    private View floatingButtons;
+    private TextView log;
+    private TextView logToggle;
+    private TextView resultFile;
     private View cancelButton;
     private View copyButton;
     private View installButton;
     private View saveButton;
-    private boolean mergeHadErrors;
-    private boolean producedApk;
+    private boolean merging;
+    private boolean loading;
+    private int batchStatus;
+    private TextView nextResult;
+    private MergeResults<MergeController.MergedApk> results;
+
+    // Retain completed work across theme and language changes, never in a saved-state Bundle.
+    public static final class ResultState extends ViewModel {
+        final MergeResults<MergeController.MergedApk> results = new MergeResults<>();
+        int status;
+        String log;
+        String error;
+    }
 
     private final ArrayDeque<MergeController.MergedApk> saveQueue = new ArrayDeque<>();
-    private final ArrayDeque<MergeController.MergedApk> failedSaves = new ArrayDeque<>();
     private MergeController.MergedApk activeSave;
     private File pendingSaveFile;
-    private MergeController.MergedApk lastMergedApk;
     private boolean receiverRegistered;
 
     @Override
@@ -109,9 +124,11 @@ public class MainActivity extends AppCompatActivity {
         applyWindowInsets();
         applySystemBarAppearance();
 
+        ResultState retained = new ViewModelProvider(this).get(ResultState.class);
+        results = retained.results;
+        batchStatus = retained.status;
         bindViews();
-        logger = new MyAPKLogger(handler, rss, settings,
-                findViewById(R.id.logField), findViewById(R.id.scrollView));
+        logger = new MyAPKLogger(handler, rss, settings, log);
         errors = new ErrorReporter(this, handler, rss,
                 findViewById(R.id.logField), findViewById(R.id.errorField));
         deviceSpecs = new DeviceSpecsUtil(this, logger);
@@ -121,6 +138,15 @@ public class MainActivity extends AppCompatActivity {
 
         setupToolbar();
         setupButtons();
+        if (batchStatus != 0) {
+            logger.restore(retained.log);
+            if (retained.error != null && !retained.error.isEmpty()) {
+                TextView error = findViewById(R.id.errorField);
+                error.setText(retained.error);
+                error.setVisibility(View.VISIBLE);
+            }
+            renderStatus();
+        }
 
         BackgroundTask.submit(() -> FileUtils.cleanOldJobs(getCacheDir()));
 
@@ -131,32 +157,44 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void bindViews() {
-        View badge = findViewById(R.id.mergeBadge);
-        ((android.graphics.drawable.GradientDrawable) badge.getBackground().mutate()).setColor(
-                MaterialColors.getColor(badge,
-                        com.google.android.material.R.attr.colorTertiaryContainer));
         decodeButton = findViewById(R.id.decodeButton);
         fromAppsButton = findViewById(R.id.fromAppsButton);
         progressIndicator = findViewById(R.id.progressIndicator);
-        floatingButtons = findViewById(R.id.fabs);
+        resultFile = findViewById(R.id.resultFile);
+        logToggle = findViewById(R.id.logDetailsButton);
+        nextResult = findViewById(R.id.nextResult);
+        nextResult.setOnClickListener(v -> {
+            results.next();
+            renderStatus();
+        });
+        updateIllustration();
         cancelButton = findViewById(R.id.cancelButton);
         copyButton = findViewById(R.id.copyButton);
         installButton = findViewById(R.id.installButton);
         saveButton = findViewById(R.id.saveButton);
-        android.widget.TextView log = findViewById(R.id.logField);
-        log.setVisibility(log.length() == 0 ? View.GONE : View.VISIBLE);
-        log.addTextChangedListener(new android.text.TextWatcher() {
+        log = findViewById(R.id.logField);
+        logToggle.setOnClickListener(v -> {
+            boolean expand = log.getVisibility() != View.VISIBLE;
+            log.setVisibility(expand ? View.VISIBLE : View.GONE);
+            logToggle.setText(expand ? R.string.hide_log : R.string.show_log);
+        });
+        TextView error = findViewById(R.id.errorField);
+        android.text.TextWatcher detailsWatcher = new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                log.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
+                logToggle.setVisibility(log.length() > 0 ? View.VISIBLE : View.GONE);
+                copyButton.setVisibility(log.length() > 0 || error.length() > 0
+                        ? View.VISIBLE : View.GONE);
             }
 
             @Override
             public void afterTextChanged(android.text.Editable text) { }
-        });
+        };
+        log.addTextChangedListener(detailsWatcher);
+        error.addTextChangedListener(detailsWatcher);
     }
 
     private void setupToolbar() {
@@ -186,33 +224,37 @@ public class MainActivity extends AppCompatActivity {
 
         cancelButton.setOnClickListener(v -> {
             cancelButton.setEnabled(false);
-            showStatus(R.string.merge_cancelling, true, false);
+            batchStatus = R.string.merge_cancelling;
+            renderStatus();
             merger.cancel();
         });
         copyButton.setOnClickListener(v -> errors.copyLog());
         saveButton.setOnClickListener(v -> {
             if (activeSave != null)
                 return;
-            MergeController.MergedApk retry = failedSaves.peek();
-            if (retry != null || lastMergedApk != null)
-                startSave(retry != null ? retry : lastMergedApk, true);
+            MergeController.MergedApk apk = results.current();
+            if (apk != null) startSave(apk, true);
+        });
+        installButton.setOnClickListener(v -> {
+            MergeController.MergedApk apk = results.current();
+            if (apk != null && apk.installUri != null) InstallUtil.installApk(this, apk.installUri);
         });
     }
 
     private void openArchivePicker() {
-        clearLog();
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*")
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        startActivityForResult(intent, REQUEST_OPEN_ARCHIVE);
+        try {
+            startActivityForResult(intent, REQUEST_OPEN_ARCHIVE);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.no_archive_picker, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showInstalledAppsPicker() {
-        new InstalledAppsPicker(this, settings, packageName -> {
-            clearLog();
-            merger.mergeInstalledApp(packageName);
-        }).show();
+        new InstalledAppsPicker(this, settings, merger::mergeInstalledApp).show();
     }
 
     private void handleIntent(Intent intent) {
@@ -264,15 +306,12 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        clearLog();
         merger.mergeSelection(uris);
     }
 
     private void startArchiveMerge(Uri archiveUri) {
-        clearLog();
         if (settings.showDialog)
-            new SplitPicker(this, deviceSpecs, logger, archiveUri,
-                    (uri, excludedSplits) -> merger.mergeArchive(uri, excludedSplits)).show();
+            new SplitPicker(this, deviceSpecs, archiveUri, merger::mergeArchive).show();
         else
             merger.mergeArchive(archiveUri, null);
     }
@@ -280,54 +319,39 @@ public class MainActivity extends AppCompatActivity {
     private final MergeController.Listener mergeListener = new MergeController.Listener() {
         @Override
         public void onMergeStarted() {
-            mergeHadErrors = false;
-            producedApk = false;
-            decodeButton.setEnabled(false);
-            fromAppsButton.setEnabled(false);
-            installButton.setVisibility(View.GONE);
-            saveButton.setVisibility(failedSaves.isEmpty() ? View.GONE : View.VISIBLE);
-            showStatus(R.string.expressive_working, true, false);
+            clearLog();
+            results.beginBatch();
+            merging = true;
+            batchStatus = R.string.expressive_working;
             cancelButton.setEnabled(true);
-            cancelButton.setVisibility(View.VISIBLE);
-            copyButton.setVisibility(View.VISIBLE);
-            floatingButtons.setAlpha(1f);
+            renderStatus();
         }
 
         @Override
         public void onMerged(MergeController.MergedApk mergedApk) {
             if (isFinishing() || isDestroyed())
                 return;
-            if (mergedApk.installUri != null) {
-                installButton.setVisibility(View.VISIBLE);
-                installButton.setOnClickListener(v ->
-                        InstallUtil.installApk(MainActivity.this, mergedApk.installUri));
-            } else {
-                installButton.setVisibility(View.GONE);
-            }
-            producedApk = true;
-            lastMergedApk = mergedApk;
-            saveButton.setVisibility(!failedSaves.isEmpty() || settings.saveMode == AppSettings.SAVE_ASK
-                    ? View.VISIBLE : View.GONE);
+            results.add(mergedApk);
             saveQueue.add(mergedApk);
             saveNextApk();
         }
 
         @Override
         public void onMergeFailed(Throwable error) {
-            mergeHadErrors = true;
+            batchStatus = R.string.merge_failed_title;
             errors.show(error);
         }
 
         @Override
         public void onBatchFinished(boolean cancelled) {
-            showStatus(cancelled ? R.string.merge_cancelled
-                    : mergeHadErrors ? R.string.expressive_finished_errors
-                    : producedApk ? R.string.expressive_finished : R.string.expressive_ready,
-                    false, mergeHadErrors);
-            decodeButton.setEnabled(true);
-            fromAppsButton.setEnabled(true);
-            cancelButton.setVisibility(View.GONE);
-            floatingButtons.setAlpha(1f);
+            merging = false;
+            if (batchStatus == R.string.merge_failed_title) {
+                if (results.producedOutput()) batchStatus = R.string.expressive_finished_errors;
+            } else {
+                batchStatus = cancelled || !results.producedOutput()
+                        ? R.string.merge_cancelled : R.string.expressive_finished;
+            }
+            renderStatus();
         }
     };
 
@@ -338,6 +362,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void startSave(MergeController.MergedApk apk, boolean chooseLocation) {
         activeSave = apk;
+        renderStatus();
         try {
             if (chooseLocation)
                 askForDestination(apk);
@@ -349,10 +374,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void onSaveFailed(Throwable error) {
-        // A later batch result may already have replaced lastMergedApk.
-        if (!failedSaves.contains(activeSave))
-            failedSaves.add(activeSave);
-        saveButton.setVisibility(View.VISIBLE);
         errors.showSaveError(error);
         finishSave();
     }
@@ -360,6 +381,7 @@ public class MainActivity extends AppCompatActivity {
     private void finishSave() {
         activeSave = null;
         saveNextApk();
+        if (activeSave == null) renderStatus();
     }
 
     private void saveMergedApk(MergeController.MergedApk mergedApk) {
@@ -372,7 +394,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void askForDestination(MergeController.MergedApk mergedApk) {
-        Toast.makeText(this, R.string.merged, Toast.LENGTH_LONG).show();
         pendingSaveFile = mergedApk.file;
         if (!launchCreateDocument(mergedApk.outputName)) {
             pendingSaveFile = null;
@@ -403,17 +424,13 @@ public class MainActivity extends AppCompatActivity {
             if (directory == null)
                 directory = new File(outputFolder);
             writeMergedFile(mergedApk.file, mergedApk.outputName, directory);
-        }, handler,
-                this::onSaveSucceeded,
-                this::onSaveFailed);
+        }, handler, this::onSaveFailed);
     }
 
     private void saveToOutputFolder(final File mergedFile, final String outputName) {
         BackgroundTask.submit(() -> writeMergedFile(mergedFile, outputName,
                         new File(settings.outputFolder)),
-                handler,
-                this::onSaveSucceeded,
-                this::onSaveFailed);
+                handler, this::onSaveFailed);
     }
 
     private void writeMergedFile(File mergedFile, String outputName, File directory)
@@ -431,15 +448,17 @@ public class MainActivity extends AppCompatActivity {
                 throw new java.io.IOException("Cannot publish output APK");
             }
             logger.logMessage(rss.getString(R.string.output) + target);
+            logger.logMessage(R.string.success_saved);
+            handler.post(() -> onSaveSucceeded(target.getName()));
         } finally {
             temp.delete();
         }
-        logger.logMessage(R.string.success_saved);
     }
 
-    private void onSaveSucceeded() {
-        failedSaves.remove(activeSave);
-        Toast.makeText(this, R.string.success_saved, Toast.LENGTH_SHORT).show();
+    private void onSaveSucceeded(String name) {
+        results.saved(activeSave, name == null || name.isEmpty() ? activeSave.outputName : name);
+        if (batchStatus == R.string.expressive_finished)
+            errors.clearError();
         finishSave();
     }
 
@@ -450,9 +469,10 @@ public class MainActivity extends AppCompatActivity {
                     throw new java.io.IOException("Unable to open " + destination);
                 FileUtils.copyFile(mergedFile, output);
             }
-        }, handler,
-                this::onSaveSucceeded,
-                this::onSaveFailed);
+            String name = UriNames.displayName(this, destination);
+            logger.logMessage(R.string.success_saved);
+            handler.post(() -> onSaveSucceeded(name));
+        }, handler, this::onSaveFailed);
     }
 
     @Override
@@ -489,7 +509,7 @@ public class MainActivity extends AppCompatActivity {
         if (clipData == null) {
             Uri uri = data.getData();
             if (uri == null)
-                errors.show(rss.getString(R.string.invalid_file));
+                Toast.makeText(this, R.string.invalid_file, Toast.LENGTH_LONG).show();
             else
                 handleSingleUri(uri);
             return;
@@ -572,6 +592,12 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (isChangingConfigurations()) {
+            ResultState retained = new ViewModelProvider(this).get(ResultState.class);
+            retained.status = merging ? R.string.merge_cancelled : batchStatus;
+            retained.log = logger.getText().toString();
+            retained.error = ((TextView) findViewById(R.id.errorField)).getText().toString();
+        }
         if (merger != null) merger.cancel();
         if (deviceSpecs != null)
             BackgroundTask.submit(deviceSpecs::release);
@@ -581,6 +607,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        updateIllustration();
         if (!settings.systemTheme)
             return;
         int systemTheme = AppSettings.systemTheme(this);
@@ -653,22 +680,58 @@ public class MainActivity extends AppCompatActivity {
         recreate();
     }
 
-    void clearLog() {
+    private void clearLog() {
         errors.clear();
         logger.clear();
-        showStatus(R.string.expressive_ready, false, false);
+        log.setVisibility(View.GONE);
+        logToggle.setText(R.string.show_log);
     }
 
-    // Picker loading is not a merge. Dismissing it must not announce success.
     void setProgressVisible(boolean visible) {
-        showStatus(visible ? R.string.expressive_loading : R.string.expressive_ready, visible, false);
+        loading = visible;
+        renderStatus();
     }
 
-    private void showStatus(int label, boolean busy, boolean error) {
+    private void updateIllustration() {
+        Configuration config = getResources().getConfiguration();
+        boolean compact = config.screenHeightDp < 580 || (batchStatus != 0
+                && (config.screenHeightDp < 820 || config.fontScale > 1.15f || results.size() > 1));
+        findViewById(R.id.mergeIllustration).setVisibility(compact ? View.GONE : View.VISIBLE);
+    }
+
+    private void renderStatus() {
+        boolean busy = loading || merging || activeSave != null;
+        ((MaterialToolbar) findViewById(R.id.toolbar)).getMenu().findItem(R.id.settingsButton)
+                .setEnabled(!busy);
+        decodeButton.setEnabled(!busy);
+        fromAppsButton.setEnabled(!busy);
+        cancelButton.setVisibility(merging ? View.VISIBLE : View.GONE);
+        updateIllustration();
+        MergeController.MergedApk result = busy ? null : results.current();
+        installButton.setVisibility(result != null && result.installUri != null ? View.VISIBLE : View.GONE);
+        saveButton.setVisibility(result != null ? View.VISIBLE : View.GONE);
+
+        int label = batchStatus;
+        if (loading) label = R.string.expressive_loading;
+        else if (!merging && activeSave != null) label = R.string.saving;
+        else if (result != null && batchStatus == R.string.expressive_finished)
+            label = results.savedName() == null ? R.string.apk_not_saved : R.string.apk_saved;
+        View card = findViewById(R.id.logCard);
+        card.setVisibility(label == 0 ? View.GONE : View.VISIBLE);
+        if (label == 0) return;
+        resultFile.setVisibility(result == null ? View.GONE : View.VISIBLE);
+        nextResult.setVisibility(result != null && results.size() > 1 ? View.VISIBLE : View.GONE);
+        if (result != null) {
+            String savedName = results.savedName();
+            String name = savedName == null ? result.outputName : savedName;
+            resultFile.setText(batchStatus == R.string.expressive_finished ? name
+                    : getString(savedName == null ? R.string.unsaved_file : R.string.saved_file, name));
+            if (results.size() > 1)
+                nextResult.setText(getString(R.string.next_result, results.position(), results.size()));
+        }
         progressIndicator.setVisibility(busy ? View.VISIBLE : View.GONE);
-        findViewById(R.id.mergeEmptyState).setVisibility(label == R.string.expressive_ready
-                ? View.VISIBLE : View.GONE);
-        android.widget.TextView status = findViewById(R.id.mergeStatus);
+        boolean error = label == R.string.merge_failed_title || label == R.string.expressive_finished_errors;
+        TextView status = findViewById(R.id.mergeStatus);
         status.setText(label);
         status.setTextColor(MaterialColors.getColor(status, error
                 ? com.google.android.material.R.attr.colorError
@@ -676,16 +739,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     void reportError(Throwable error) {
-        showStatus(R.string.expressive_finished_errors, false, true);
+        clearLog();
+        batchStatus = R.string.merge_failed_title;
+        renderStatus();
         errors.show(error);
     }
 
     void reportError(CharSequence message) {
-        errors.show(message);
-    }
-
-    void reportError(int messageRes) {
-        errors.show(messageRes);
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     public AppSettings getSettings() {

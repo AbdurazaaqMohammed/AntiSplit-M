@@ -11,6 +11,13 @@
     <string name="expressive_working">Merging split APKs…</string>
     <string name="expressive_finished">Merge finished</string>
     <string name="expressive_finished_errors">Finished with errors</string>
-    <string name="expressive_waiting">Select a file or an installed app to start.</string>
+    <string name="show_log">Show log</string>
+    <string name="hide_log">Hide log</string>
+    <string name="apk_not_saved">APK not saved</string>
+    <string name="unsaved_file">Not saved: %1$s</string>
+    <string name="saved_file">Saved: %1$s</string>
+    <string name="next_result">Next APK (%1$d of %2$d)</string>
+    <string name="apk_saved">APK saved</string>
+    <string name="no_archive_picker">No file picker is available. Open the archive from a file manager instead.</string>
     <string name="expressive_preferences">App preferences</string>
 </resources>
