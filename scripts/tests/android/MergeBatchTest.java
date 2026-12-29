@@ -3,6 +3,7 @@ package dev.antisplit.regression;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.TextView;
@@ -11,15 +12,24 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.ArrayDeque;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipEntry;
 
 /** Standalone instrumentation. Package a valid split archive as assets/Sample.apks. */
 public final class MergeBatchTest extends Instrumentation {
-    private Activity activity;
+    private volatile Activity activity;
+    private volatile Activity replacing;
+    private volatile CountDownLatch resumed;
+    private volatile boolean workerBlockTimedOut;
     private File output;
 
     @Override public void onCreate(Bundle arguments) {
@@ -60,7 +70,7 @@ public final class MergeBatchTest extends Instrumentation {
     }
 
     private void mergeUris(List<Uri> uris) throws Exception {
-        runOnMainSync(() -> {
+        mainChecked(() -> {
             try {
                 Object merger = field(activity, "merger");
                 merger.getClass().getMethod("mergeSelection", List.class).invoke(merger, uris);
@@ -70,9 +80,10 @@ public final class MergeBatchTest extends Instrumentation {
         boolean[] busy = {true};
         do {
             waitForIdleSync();
-            runOnMainSync(() -> {
+            mainChecked(() -> {
                 try {
-                    busy[0] = (Boolean) field(activity, "merging") || field(activity, "activeSave") != null;
+                    busy[0] = (Boolean) field(activity, "merging")
+                            || field(field(activity, "retained"), "activeSave") != null;
                 } catch (Exception error) { throw new RuntimeException(error); }
             });
             if (!busy[0]) return;
@@ -82,7 +93,7 @@ public final class MergeBatchTest extends Instrumentation {
     }
 
     private void checkStatus(String name) {
-        runOnMainSync(() -> {
+        mainChecked(() -> {
             int expected = activity.getResources().getIdentifier(name, "string", activity.getPackageName());
             TextView status = activity.findViewById(activity.getResources().getIdentifier(
                     "mergeStatus", "id", activity.getPackageName()));
@@ -147,6 +158,270 @@ public final class MergeBatchTest extends Instrumentation {
         Bundle result = new Bundle();
         result.putString("stream", message + "\n");
         sendStatus(0, result);
+    }
+
+    @Override public void callActivityOnResume(Activity candidate) {
+        super.callActivityOnResume(candidate);
+        CountDownLatch signal = resumed;
+        if (signal != null && candidate != replacing
+                && candidate.getClass() == replacing.getClass()) {
+            activity = candidate;
+            signal.countDown();
+        }
+    }
+
+    private void recreateActivity() throws Exception {
+        Activity old = activity;
+        replacing = old;
+        CountDownLatch signal = new CountDownLatch(1);
+        resumed = signal;
+        try {
+            mainChecked(old::recreate);
+            if (!signal.await(20, TimeUnit.SECONDS)) throw new AssertionError("Recreation timed out");
+            waitForIdleSync();
+            if (activity == old || !old.isDestroyed()) throw new AssertionError("Activity not replaced");
+        } finally {
+            resumed = null;
+            replacing = null;
+        }
+    }
+
+    private static Object invoke(Object target, String name, Class<?>[] types, Object... args)
+            throws Exception {
+        Method method = target.getClass().getDeclaredMethod(name, types);
+        method.setAccessible(true);
+        return method.invoke(target, args);
+    }
+
+    private void mainChecked(Checked action) {
+        Throwable[] failure = new Throwable[1];
+        runOnMainSync(() -> {
+            try { action.run(); }
+            catch (Throwable error) { failure[0] = error; }
+        });
+        if (failure[0] instanceof Error) throw (Error) failure[0];
+        if (failure[0] != null) throw new RuntimeException(failure[0]);
+    }
+
+    private interface Checked { void run() throws Exception; }
+
+    private Object apk(File source, String name) throws Exception {
+        Class<?> type = Class.forName("com.abdurazaaqmohammed.AntiSplit.main.MergeController$MergedApk",
+                true, activity.getClassLoader());
+        java.lang.reflect.Constructor<?> constructor = type.getDeclaredConstructor(
+                File.class, Uri.class, String.class, List.class);
+        constructor.setAccessible(true);
+        return constructor.newInstance(source, Uri.fromFile(source), name,
+                java.util.Collections.singletonList(Uri.fromFile(source)));
+    }
+
+    private void addResult(Object apk) throws Exception {
+        invoke(field(activity, "results"), "add", new Class<?>[]{Object.class}, apk);
+    }
+
+    private void startSave(Object apk, boolean picker) throws Exception {
+        invoke(activity, "startSave", new Class<?>[]{apk.getClass(), boolean.class}, apk, picker);
+    }
+
+    private Object operation() throws Exception { return field(field(activity, "retained"), "activeSave"); }
+
+    @SuppressWarnings("unchecked") private ArrayDeque<Object> queue() throws Exception {
+        return (ArrayDeque<Object>) field(field(activity, "retained"), "saveQueue");
+    }
+
+    @SuppressWarnings("unchecked") private Map<Object, String> saved() throws Exception {
+        return (Map<Object, String>) field(field(activity, "results"), "savedNames");
+    }
+
+    private void pickerResult(int result, Uri uri) throws Exception {
+        int request = (Integer) field(activity, "REQUEST_SAVE_AS");
+        invoke(activity, "onActivityResult", new Class<?>[]{int.class, int.class, Intent.class},
+                request, result, uri == null ? null : new Intent().setData(uri));
+    }
+
+    private CountDownLatch blockWorker() throws Exception {
+        Class<?> type = Class.forName("com.abdurazaaqmohammed.utils.BackgroundTask", true,
+                activity.getClassLoader());
+        Field executor = type.getDeclaredField("EXECUTOR");
+        executor.setAccessible(true);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ((ExecutorService) executor.get(null)).execute(() -> {
+            entered.countDown();
+            try {
+                if (!release.await(120, TimeUnit.SECONDS)) workerBlockTimedOut = true;
+            }
+            catch (InterruptedException error) { Thread.currentThread().interrupt(); }
+        });
+        boolean ready = false;
+        try {
+            ready = entered.await(20, TimeUnit.SECONDS);
+            if (!ready) throw new AssertionError("Worker blocker did not start");
+            return release;
+        } finally {
+            if (!ready) release.countDown();
+        }
+    }
+
+    private void awaitSaves() throws Exception {
+        long deadline = android.os.SystemClock.uptimeMillis() + 30000;
+        boolean[] idle = {false};
+        do {
+            if (workerBlockTimedOut) throw new AssertionError("Worker blocker timed out");
+            waitForIdleSync();
+            mainChecked(() -> idle[0] = operation() == null && queue().isEmpty());
+            if (idle[0]) return;
+            android.os.SystemClock.sleep(25);
+        } while (android.os.SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("Save queue did not drain");
+    }
+
+    private static void sameBytes(File expected, File actual) throws Exception {
+        try (InputStream a = new java.io.FileInputStream(expected);
+             InputStream b = new java.io.FileInputStream(actual)) {
+            int value;
+            while ((value = a.read()) != -1)
+                if (value != b.read()) throw new AssertionError("Changed bytes: " + actual);
+            if (b.read() != -1) throw new AssertionError("Extra bytes: " + actual);
+        }
+    }
+
+    private static void fileCount(File directory, int expected) {
+        File[] files = directory.listFiles();
+        if (files == null || files.length != expected)
+            throw new AssertionError("Expected " + expected + " files: " + Arrays.toString(files));
+    }
+
+    private void lifecycleSaves(File source) throws Exception {
+        File directory = new File(output.getParentFile(), "lifecycle");
+        if (!directory.mkdir()) throw new AssertionError("Cannot create lifecycle folder");
+        IntentFilter filter = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+        filter.addCategory(Intent.CATEGORY_OPENABLE);
+        filter.addDataType("application/vnd.android.package-archive");
+        // A blocking monitor with no result prevents both external UI and automatic callbacks.
+        ActivityMonitor picker = new ActivityMonitor(filter, null, true);
+        addMonitor(picker);
+        try {
+            for (boolean success : new boolean[]{true, false}) {
+                Object item = apk(source, success ? "picker-success.apk" : "picker-cancel.apk");
+                Object[] op = new Object[1];
+                int hits = picker.getHits();
+                mainChecked(() -> {
+                    addResult(item);
+                    startSave(item, true);
+                    op[0] = operation();
+                    if (op[0] == null || !(Boolean) field(op[0], "waitingForPicker"))
+                        throw new AssertionError("Picker operation missing");
+                });
+                recreateActivity();
+                mainChecked(() -> {
+                    if (operation() != op[0] || field(operation(), "apk") != item
+                            || !(Boolean) field(operation(), "waitingForPicker"))
+                        throw new AssertionError("Picker identity lost during recreation");
+                    if (picker.getHits() != hits + 1) throw new AssertionError("Picker relaunched");
+                });
+                File destination = new File(directory, "picker-success.apk");
+                CountDownLatch release = blockWorker();
+                try {
+                    mainChecked(() -> {
+                        pickerResult(success ? Activity.RESULT_OK : Activity.RESULT_CANCELED,
+                                success ? Uri.fromFile(destination) : null);
+                        if (success) {
+                            if (operation() != op[0] || (Boolean) field(operation(), "waitingForPicker"))
+                                throw new AssertionError("Picker did not enter writing state");
+                            pickerResult(Activity.RESULT_CANCELED, null);
+                            pickerResult(Activity.RESULT_OK, Uri.fromFile(new File(directory, "unexpected.apk")));
+                            if (operation() != op[0]) throw new AssertionError("Unmatched result cleared write");
+                        }
+                    });
+                } finally { release.countDown(); }
+                awaitSaves();
+                mainChecked(() -> {
+                    if (saved().containsKey(item) != success) throw new AssertionError("Wrong saved APK identity");
+                    if (picker.getHits() != hits + 1) throw new AssertionError("Extra picker launch");
+                });
+                if (success) sameBytes(source, destination);
+                fileCount(directory, 1);
+            }
+            report("PASS recreated picker: success/cancel matched once; stale write results ignored");
+
+            mainChecked(() -> {
+                Object settings = field(activity, "settings");
+                set(settings, "saveMode", 2);
+                set(settings, "outputFolder", directory.getPath());
+            });
+            Object first = apk(source, "queued-first.apk");
+            Object second = apk(source, "queued-second.apk");
+            Object[] op = new Object[1];
+            CountDownLatch release = blockWorker();
+            try {
+                mainChecked(() -> {
+                    addResult(first);
+                    addResult(second);
+                    startSave(first, false);
+                    queue().add(second);
+                    op[0] = operation();
+                });
+                recreateActivity();
+                mainChecked(() -> {
+                    if (operation() != op[0] || field(operation(), "apk") != first
+                            || queue().size() != 1 || queue().peek() != second)
+                        throw new AssertionError("Folder queue lost during recreation");
+                    pickerResult(Activity.RESULT_CANCELED, null);
+                    if (operation() != op[0]) throw new AssertionError("Unmatched picker cancelled folder save");
+                });
+            } finally { release.countDown(); }
+            awaitSaves();
+            sameBytes(source, new File(directory, "queued-first.apk"));
+            sameBytes(source, new File(directory, "queued-second.apk"));
+            fileCount(directory, 3);
+            mainChecked(() -> {
+                if (!"queued-first.apk".equals(saved().get(first))
+                        || !"queued-second.apk".equals(saved().get(second)))
+                    throw new AssertionError("Queued save identity mismatch");
+            });
+            report("PASS recreated folder queue: both APKs saved exactly once with correct identity");
+
+            Object broken = apk(new File(directory, "missing-source.apk"), "failed.apk");
+            Object next = apk(source, "after-failure.apk");
+            release = blockWorker();
+            try {
+                mainChecked(() -> {
+                    addResult(broken);
+                    addResult(next);
+                    startSave(broken, false);
+                    queue().add(next);
+                });
+                recreateActivity();
+            } finally { release.countDown(); }
+            awaitSaves();
+            sameBytes(source, new File(directory, "after-failure.apk"));
+            fileCount(directory, 4);
+            String[] failureText = new String[1];
+            mainChecked(() -> {
+                if (saved().containsKey(broken) || !"after-failure.apk".equals(saved().get(next)))
+                    throw new AssertionError("Failure marked saved or next work lost");
+                TextView error = activity.findViewById(activity.getResources().getIdentifier(
+                        "errorField", "id", activity.getPackageName()));
+                int hint = activity.getResources().getIdentifier(
+                        "error_save_location", "string", activity.getPackageName());
+                if (!error.getText().toString().equals(activity.getString(hint))
+                        || error.getVisibility() != android.view.View.VISIBLE)
+                    throw new AssertionError("Save failure missing from replacement UI");
+                failureText[0] = error.getText().toString();
+            });
+            recreateActivity();
+            mainChecked(() -> {
+                TextView error = activity.findViewById(activity.getResources().getIdentifier(
+                        "errorField", "id", activity.getPackageName()));
+                if (!failureText[0].equals(error.getText().toString())
+                        || error.getVisibility() != android.view.View.VISIBLE)
+                    throw new AssertionError("Save failure not retained");
+                if (operation() != null || !queue().isEmpty()) throw new AssertionError("Save still pending");
+            });
+            fileCount(directory, 4);
+            report("PASS recreated save failure: error retained in new UI; next queued APK saved once");
+        } finally { removeMonitor(picker); }
     }
 
     private File[] standalone(File archive) throws Exception {
@@ -273,6 +548,7 @@ public final class MergeBatchTest extends Instrumentation {
             samePayloads(archiveOutput, latestOutput());
             report("PASS selected content APKs: direct provider open without cache; signed merge saved");
             report("PASS Android resource resolution: shared strings and default/en/fr locale markers");
+            lifecycleSaves(archiveOutput);
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;
@@ -280,10 +556,16 @@ public final class MergeBatchTest extends Instrumentation {
             result.putString("stream", android.util.Log.getStackTraceString(error));
         } finally {
             try {
-                if (settings != null && previous != null)
-                    for (int i = 0; i < keys.length; i++) set(settings, keys[i], previous[i]);
-                if (activity != null) runOnMainSync(activity::finish);
-            } catch (Exception error) { result.putString("cleanup", error.toString()); }
+                Object[] original = previous;
+                if (activity != null) mainChecked(() -> {
+                    Object latestSettings = field(activity, "settings");
+                    try {
+                        if (original != null)
+                            for (int i = 0; i < keys.length; i++)
+                                set(latestSettings, keys[i], original[i]);
+                    } finally { activity.finish(); }
+                });
+            } catch (Throwable error) { result.putString("cleanup", error.toString()); }
             finish(code, result);
         }
     }

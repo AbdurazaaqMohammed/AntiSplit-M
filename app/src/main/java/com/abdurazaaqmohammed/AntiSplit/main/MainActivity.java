@@ -46,12 +46,11 @@ import com.abdurazaaqmohammed.utils.FileUtils;
 import com.abdurazaaqmohammed.utils.InstallUtil;
 import com.abdurazaaqmohammed.utils.LegacyUtils;
 import com.abdurazaaqmohammed.utils.UpdateUtil;
-import com.abdurazaaqmohammed.utils.UriNames;
 import com.github.paul035.LocaleHelper;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.color.MaterialColors;
 
-import java.io.File;
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -90,6 +89,8 @@ public class MainActivity extends AppCompatActivity {
     private int batchStatus;
     private TextView nextResult;
     private MergeResults<MergeController.MergedApk> results;
+    private ResultState retained;
+    private boolean destroyed;
 
     // Retain completed work across theme and language changes, never in a saved-state Bundle.
     public static final class ResultState extends ViewModel {
@@ -97,11 +98,32 @@ public class MainActivity extends AppCompatActivity {
         int status;
         String log;
         String error;
+        boolean saveFailed;
+        final ArrayDeque<MergeController.MergedApk> saveQueue = new ArrayDeque<>();
+        SaveState.Operation activeSave;
+        final ArrayDeque<SaveState.Completion> saveMessages = new ArrayDeque<>();
+        private WeakReference<MainActivity> saveOwner = new WeakReference<>(null);
+
+        void attach(MainActivity owner) {
+            saveOwner = new WeakReference<>(owner);
+            notifySaveOwner();
+        }
+
+        void detach(MainActivity owner) {
+            if (isSaveOwner(owner)) saveOwner.clear();
+        }
+
+        boolean isSaveOwner(MainActivity owner) {
+            MainActivity current = saveOwner.get();
+            return current == owner;
+        }
+
+        void notifySaveOwner() {
+            MainActivity owner = saveOwner.get();
+            if (owner != null) owner.drainSaves();
+        }
     }
 
-    private final ArrayDeque<MergeController.MergedApk> saveQueue = new ArrayDeque<>();
-    private MergeController.MergedApk activeSave;
-    private File pendingSaveFile;
     private boolean receiverRegistered;
 
     @Override
@@ -124,7 +146,7 @@ public class MainActivity extends AppCompatActivity {
         applyWindowInsets();
         applySystemBarAppearance();
 
-        ResultState retained = new ViewModelProvider(this).get(ResultState.class);
+        retained = new ViewModelProvider(this).get(ResultState.class);
         results = retained.results;
         batchStatus = retained.status;
         bindViews();
@@ -154,6 +176,7 @@ public class MainActivity extends AppCompatActivity {
             UpdateUtil.checkForUpdates(false, this);
 
         handleIntent(getIntent());
+        retained.attach(this);
     }
 
     private void bindViews() {
@@ -230,7 +253,7 @@ public class MainActivity extends AppCompatActivity {
         });
         copyButton.setOnClickListener(v -> errors.copyLog());
         saveButton.setOnClickListener(v -> {
-            if (activeSave != null)
+            if (retained.activeSave != null)
                 return;
             MergeController.MergedApk apk = results.current();
             if (apk != null) startSave(apk, true);
@@ -319,8 +342,10 @@ public class MainActivity extends AppCompatActivity {
     private final MergeController.Listener mergeListener = new MergeController.Listener() {
         @Override
         public void onMergeStarted() {
+            if (destroyed || isFinishing() || isDestroyed()) return;
             clearLog();
             results.beginBatch();
+            retained.saveFailed = false;
             merging = true;
             batchStatus = R.string.expressive_working;
             cancelButton.setEnabled(true);
@@ -329,24 +354,28 @@ public class MainActivity extends AppCompatActivity {
 
         @Override
         public void onMerged(MergeController.MergedApk mergedApk) {
-            if (isFinishing() || isDestroyed())
+            if (destroyed || isFinishing() || isDestroyed())
                 return;
             results.add(mergedApk);
-            saveQueue.add(mergedApk);
+            retained.saveQueue.add(mergedApk);
             saveNextApk();
         }
 
         @Override
         public void onMergeFailed(Throwable error) {
+            if (destroyed || isFinishing() || isDestroyed()) return;
             batchStatus = R.string.merge_failed_title;
             errors.show(error);
         }
 
         @Override
         public void onBatchFinished(boolean cancelled) {
+            if (destroyed || isFinishing() || isDestroyed()) return;
             merging = false;
             if (batchStatus == R.string.merge_failed_title) {
                 if (results.producedOutput()) batchStatus = R.string.expressive_finished_errors;
+            } else if (retained.saveFailed) {
+                batchStatus = R.string.expressive_finished_errors;
             } else {
                 batchStatus = cancelled || !results.producedOutput()
                         ? R.string.merge_cancelled : R.string.expressive_finished;
@@ -356,48 +385,54 @@ public class MainActivity extends AppCompatActivity {
     };
 
     private void saveNextApk() {
-        if (activeSave == null && !saveQueue.isEmpty())
-            startSave(saveQueue.remove(), false);
+        if (destroyed || isFinishing() || isDestroyed() || !retained.isSaveOwner(this)) return;
+        if (retained.activeSave == null && !retained.saveQueue.isEmpty())
+            startSave(retained.saveQueue.remove(), false);
     }
 
     private void startSave(MergeController.MergedApk apk, boolean chooseLocation) {
-        activeSave = apk;
+        if (retained.activeSave != null) return;
+        SaveState.Operation operation = new SaveState.Operation(apk);
+        retained.activeSave = operation;
         renderStatus();
         try {
-            if (chooseLocation)
-                askForDestination(apk);
+            if (chooseLocation || settings.saveMode == AppSettings.SAVE_ASK
+                    || !FileUtils.hasStoragePermission(this))
+                askForDestination(operation);
             else
-                saveMergedApk(apk);
+                SaveState.writeFolder(getApplicationContext(), retained, operation,
+                        settings.saveMode, settings.outputFolder);
         } catch (RuntimeException e) {
-            onSaveFailed(e);
+            SaveState.complete(retained, operation, null, null, e, false);
         }
     }
 
-    private void onSaveFailed(Throwable error) {
-        errors.showSaveError(error);
-        finishSave();
-    }
-
-    private void finishSave() {
-        activeSave = null;
+    private void drainSaves() {
+        if (destroyed || isFinishing() || isDestroyed() || !retained.isSaveOwner(this)) return;
+        if (retained.saveFailed && batchStatus == R.string.expressive_finished)
+            batchStatus = R.string.expressive_finished_errors;
+        while (!retained.saveMessages.isEmpty()) {
+            SaveState.Completion completion = retained.saveMessages.remove();
+            if (completion.error != null) {
+                errors.showSaveError(completion.error);
+            } else if (!completion.cancelled) {
+                if (completion.outputPath != null)
+                    logger.logMessage(rss.getString(R.string.output) + completion.outputPath);
+                logger.logMessage(R.string.success_saved);
+                if (!retained.saveFailed && batchStatus == R.string.expressive_finished)
+                    errors.clearError();
+            }
+        }
         saveNextApk();
-        if (activeSave == null) renderStatus();
+        renderStatus();
     }
 
-    private void saveMergedApk(MergeController.MergedApk mergedApk) {
-        boolean askWhereToSave = settings.saveMode == AppSettings.SAVE_ASK
-                || !FileUtils.hasStoragePermission(this);
-        if (askWhereToSave)
-            askForDestination(mergedApk);
-        else
-            saveToConfiguredFolder(mergedApk);
-    }
-
-    private void askForDestination(MergeController.MergedApk mergedApk) {
-        pendingSaveFile = mergedApk.file;
-        if (!launchCreateDocument(mergedApk.outputName)) {
-            pendingSaveFile = null;
-            saveToOutputFolder(mergedApk.file, mergedApk.outputName);
+    private void askForDestination(SaveState.Operation operation) {
+        operation.waitingForPicker = true;
+        if (!launchCreateDocument(operation.apk.outputName)) {
+            operation.waitingForPicker = false;
+            SaveState.writeFolder(getApplicationContext(), retained, operation,
+                    AppSettings.SAVE_TO_FOLDER, settings.outputFolder);
         }
     }
 
@@ -412,67 +447,6 @@ public class MainActivity extends AppCompatActivity {
             errors.show(R.string.no_file_manager);
             return false;
         }
-    }
-
-    private void saveToConfiguredFolder(final MergeController.MergedApk mergedApk) {
-        final int saveMode = settings.saveMode;
-        final String outputFolder = settings.outputFolder;
-        final List<Uri> sourceUris = mergedApk.sourceUris;
-        BackgroundTask.submit(() -> {
-            File directory = saveMode == AppSettings.SAVE_NEXT_TO_SOURCE
-                    ? naming.preferredDirectory(sourceUris) : null;
-            if (directory == null)
-                directory = new File(outputFolder);
-            writeMergedFile(mergedApk.file, mergedApk.outputName, directory);
-        }, handler, this::onSaveFailed);
-    }
-
-    private void saveToOutputFolder(final File mergedFile, final String outputName) {
-        BackgroundTask.submit(() -> writeMergedFile(mergedFile, outputName,
-                        new File(settings.outputFolder)),
-                handler, this::onSaveFailed);
-    }
-
-    private void writeMergedFile(File mergedFile, String outputName, File directory)
-            throws Exception {
-        if (!directory.isDirectory() && !directory.mkdirs())
-            throw new java.io.IOException("Cannot create output folder");
-        File temp = File.createTempFile("antisplit_", ".part", directory);
-        try {
-            FileUtils.copyFile(mergedFile, temp);
-            File target = FileUtils.getUnusedFile(new File(directory, outputName));
-            if (!target.createNewFile())
-                throw new java.io.IOException("Output already exists");
-            if (!temp.renameTo(target)) {
-                target.delete();
-                throw new java.io.IOException("Cannot publish output APK");
-            }
-            logger.logMessage(rss.getString(R.string.output) + target);
-            logger.logMessage(R.string.success_saved);
-            handler.post(() -> onSaveSucceeded(target.getName()));
-        } finally {
-            temp.delete();
-        }
-    }
-
-    private void onSaveSucceeded(String name) {
-        results.saved(activeSave, name == null || name.isEmpty() ? activeSave.outputName : name);
-        if (batchStatus == R.string.expressive_finished)
-            errors.clearError();
-        finishSave();
-    }
-
-    private void writeToUri(final File mergedFile, final Uri destination) {
-        BackgroundTask.submit(() -> {
-            try (java.io.OutputStream output = getContentResolver().openOutputStream(destination, "wt")) {
-                if (output == null)
-                    throw new java.io.IOException("Unable to open " + destination);
-                FileUtils.copyFile(mergedFile, output);
-            }
-            String name = UriNames.displayName(this, destination);
-            logger.logMessage(R.string.success_saved);
-            handler.post(() -> onSaveSucceeded(name));
-        }, handler, this::onSaveFailed);
     }
 
     @Override
@@ -493,14 +467,19 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (requestCode == REQUEST_SAVE_AS) {
-            File mergedFile = pendingSaveFile;
-            pendingSaveFile = null;
-            if (resultCode != RESULT_OK || data == null || data.getData() == null
-                    || mergedFile == null) {
-                finishSave();
+            if (destroyed || isFinishing() || isDestroyed() || !retained.isSaveOwner(this)) return;
+            SaveState.Operation operation = retained.activeSave;
+            if (operation == null || !operation.waitingForPicker) return;
+            operation.waitingForPicker = false;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                SaveState.complete(retained, operation, null, null, null, true);
                 return;
             }
-            writeToUri(mergedFile, data.getData());
+            try {
+                SaveState.writeUri(getApplicationContext(), retained, operation, data.getData());
+            } catch (RuntimeException e) {
+                SaveState.complete(retained, operation, null, null, e, false);
+            }
         }
     }
 
@@ -567,6 +546,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        retained.attach(this);
         if (receiverRegistered)
             return;
         IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
@@ -592,8 +572,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
+        if (retained != null) retained.detach(this);
         if (isChangingConfigurations()) {
-            ResultState retained = new ViewModelProvider(this).get(ResultState.class);
             retained.status = merging ? R.string.merge_cancelled : batchStatus;
             retained.log = logger.getText().toString();
             retained.error = ((TextView) findViewById(R.id.errorField)).getText().toString();
@@ -700,7 +681,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void renderStatus() {
-        boolean busy = loading || merging || activeSave != null;
+        boolean busy = loading || merging || retained.activeSave != null;
         ((MaterialToolbar) findViewById(R.id.toolbar)).getMenu().findItem(R.id.settingsButton)
                 .setEnabled(!busy);
         decodeButton.setEnabled(!busy);
@@ -713,7 +694,7 @@ public class MainActivity extends AppCompatActivity {
 
         int label = batchStatus;
         if (loading) label = R.string.expressive_loading;
-        else if (!merging && activeSave != null) label = R.string.saving;
+        else if (!merging && retained.activeSave != null) label = R.string.saving;
         else if (result != null && batchStatus == R.string.expressive_finished)
             label = results.savedName() == null ? R.string.apk_not_saved : R.string.apk_saved;
         View card = findViewById(R.id.logCard);

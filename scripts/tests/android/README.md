@@ -185,3 +185,50 @@ These generated fixtures do not cover every APK, physical ARM performance,
 or API 19 runtime behavior. The sparse fast path uses temporary arrays with
 memory proportional to the input entry counts. Unsorted or duplicate IDs keep
 the original insertion path. Merge failures do not promise rollback.
+
+## Save lifecycle and archive ownership
+
+The merge runner also checks save recovery across Activity recreation. It blocks
+the shared worker with a latch to test queued writes without timing large files.
+It checks picker success and cancellation, operation identity, ignored picker
+results during a write, queued saves, and a failed save followed by a valid save.
+The replacement Activity must show the failure and save each queued APK once.
+These checks cover configuration recreation, not recovery after process death.
+
+The input runner injects a provider-close failure after opening an archive. It
+checks direct and copied inputs, descriptor closure, cache cleanup, and original
+exception preservation. This fixture uses framework reflection under
+`app_process`; it is not app runtime code.
+
+Run the separate module-ownership host check after building the app:
+
+```powershell
+$classes = 'app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes'
+$android = "$env:LOCALAPPDATA/Android/Sdk/platforms/android-36/android.jar"
+$out = 'build/module-ownership-test'
+New-Item -ItemType Directory -Force $out | Out-Null
+javac -encoding UTF-8 -cp "$classes;$android" -d $out scripts/tests/ApkModuleOwnershipTest.java
+java -cp "$out;$classes;$android" ApkModuleOwnershipTest
+```
+
+This host-only test requires JDK 9 or later. It checks successful module
+ownership, repeated framework-setup failures, and suppressed cleanup errors.
+On Windows it counts JVM handles; on other supported hosts it counts open file
+descriptors. The small tolerance allows unrelated runtime handle changes.
+
+### Recorded reliability results
+
+- `build/session-reliability/weak-owner-build.log`: debug assembly, debug lint,
+  and release assembly passed. Lint reported 0 errors and 491 warnings.
+- `build/session-reliability/weak-owner-merge.log`: all merge/save and Activity
+  recreation checks passed on API 31 x86_64 `emulator-5554`.
+- `build/session-reliability/input-fixture-fixed.log`: input checks passed,
+  including both provider-close failure paths and cleanup suppression.
+- `build/session-reliability/host-final/test.log`: 356 module-ownership checks
+  passed. JVM handle counts were 355 before and 358 after the failure loop.
+- `build/session-reliability/output-check/status.log`: seven archive, standalone,
+  picker, and queued-save outputs passed signature verification and
+  `zipalign -c -P 16 4`. All seven had the same SHA-256 hash.
+
+The integration runner restored the storage app-op to `default` and removed its
+temporary instrumentation package. The debug app remains installed.
