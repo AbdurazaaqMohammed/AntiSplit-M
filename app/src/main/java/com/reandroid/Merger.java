@@ -134,11 +134,8 @@ public class Merger {
 
     private void loadArchive(Uri splitApkUri, List<String> splitsToNotInclude, ApkBundle bundle)
             throws IOException {
-        File file = deviceSpecs.takeArchive(splitApkUri);
-        try (SplitArchive archive = new SplitArchive(file)) {
+        try (SplitArchive archive = deviceSpecs.takeArchive(splitApkUri)) {
             archive.extract(workingDirectory, keepArchitectureSplit(archive.names(), splitsToNotInclude));
-        } finally {
-            file.delete();
         }
         bundle.loadApkDirectory(workingDirectory);
     }

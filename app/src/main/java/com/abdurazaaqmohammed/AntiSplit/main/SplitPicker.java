@@ -56,6 +56,7 @@ public final class SplitPicker {
         logger.logMessage(R.string.searching);
         BackgroundTask.submit(this::loadSplits, activity.getHandler(),
                 this::showDialog, error -> {
+                    releaseArchive();
                     activity.setProgressVisible(false);
                     activity.reportError(error);
                 });
@@ -92,6 +93,8 @@ public final class SplitPicker {
         DialogStyler.show(activity, dialog);
         if (dialog.isShowing())
             checkBaseApk(dialog);
+        else
+            releaseArchive();
     }
 
     private void onItemChecked(DialogInterface dialog, int which, boolean isChecked) {

@@ -8,7 +8,6 @@ import android.util.DisplayMetrics;
 
 import com.reandroid.apk.APKLogger;
 
-import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +29,7 @@ public class DeviceSpecsUtil {
             "armeabi", "x86", "mips"
     };
 
-    private File cachedArchive;
+    private SplitArchive cachedArchive;
     private Uri cachedArchiveUri;
 
     private final Context context;
@@ -161,35 +160,34 @@ public class DeviceSpecsUtil {
 
     public List<String> getListOfSplits(Uri archiveUri) throws IOException {
         release();
-        File copy = com.starry.FileUtils.copyFileToInternalStorage(archiveUri, context);
-        try (SplitArchive archive = new SplitArchive(copy)) {
-            List<String> names = archive.names();
-            cachedArchive = copy;
-            cachedArchiveUri = archiveUri;
-            return names;
-        } finally {
-            if (cachedArchive != copy)
-                copy.delete();
-        }
+        cachedArchive = ArchiveInput.open(context, archiveUri);
+        cachedArchiveUri = archiveUri;
+        return cachedArchive.names();
     }
 
-    // Only app-owned temporary copies can be consumed and deleted by the merger.
-    public File takeArchive(Uri uri) throws IOException {
-        if (uri.equals(cachedArchiveUri) && cachedArchive != null && cachedArchive.isFile()) {
-            File copy = cachedArchive;
+    // Transfer the exact ZIP inspected by the picker. The merger closes it.
+    public SplitArchive takeArchive(Uri uri) throws IOException {
+        if (uri.equals(cachedArchiveUri) && cachedArchive != null) {
+            SplitArchive archive = cachedArchive;
             cachedArchive = null;
             cachedArchiveUri = null;
-            return copy;
+            return archive;
         }
         release();
-        return com.starry.FileUtils.copyFileToInternalStorage(uri, context);
+        return ArchiveInput.open(context, uri);
     }
 
     public void release() {
-        if (cachedArchive != null)
-            cachedArchive.delete();
+        SplitArchive archive = cachedArchive;
         cachedArchive = null;
         cachedArchiveUri = null;
+        if (archive != null) {
+            try {
+                archive.close();
+            } catch (IOException ignored) {
+                // No output to recover when discarding a selection.
+            }
+        }
     }
 
     public static String leaf(String name) {

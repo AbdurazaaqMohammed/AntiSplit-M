@@ -233,27 +233,6 @@ public class FileUtils {
         return null;
     }
 
-    public static String copyFileToInternalStorageAndGetPath(Uri uri, Context context) throws IOException {
-        return copyFileToInternalStorage(uri, context).getPath();
-    }
-
-    public static File copyFileToInternalStorage(Uri uri, Context context) throws IOException {
-        File output = File.createTempFile("splits_", ".zip", context.getCacheDir());
-        boolean complete = false;
-        try {
-            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
-                if (input == null)
-                    throw new IOException("Unable to open input");
-                com.abdurazaaqmohammed.utils.FileUtils.copyFile(input, output);
-            }
-            complete = true;
-            return output;
-        } finally {
-            if (!complete)
-                output.delete();
-        }
-    }
-
     private static String getDataColumn(Context context, Uri uri, String selection, String[] selectionArgs) {
         final String column = "_data";
         final String[] projection = {column};

@@ -18,6 +18,7 @@ import java.util.zip.ZipFile;
 /** Reads the outer container only. Android's ZipFile uses the platform inflater. */
 public final class SplitArchive implements Closeable {
     private final ZipFile zip;
+    private final Closeable descriptor;
     private final Map<String, ZipEntry> splits = new LinkedHashMap<>();
 
     public enum Problem { SINGLE_APK, NO_APKS, NO_SELECTION, TOO_MANY, STORAGE, MISSING_BASE, MIXED }
@@ -32,6 +33,12 @@ public final class SplitArchive implements Closeable {
     }
 
     public SplitArchive(File file) throws IOException {
+        this(file, null);
+    }
+
+    // On success the archive owns the descriptor that keeps its path unique.
+    SplitArchive(File file, Closeable descriptor) throws IOException {
+        this.descriptor = descriptor;
         zip = new ZipFile(file);
         try {
             if (zip.getEntry("AndroidManifest.xml") != null)
@@ -103,6 +110,10 @@ public final class SplitArchive implements Closeable {
     }
 
     @Override public void close() throws IOException {
-        zip.close();
+        try {
+            zip.close();
+        } finally {
+            if (descriptor != null) descriptor.close();
+        }
     }
 }
