@@ -1,6 +1,7 @@
 package com.abdurazaaqmohammed.AntiSplit.main;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -21,6 +22,8 @@ import com.abdurazaaqmohammed.utils.SplitArchive;
 import com.reandroid.archive.io.OwnedInflaterInputStream;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 public final class ErrorReporter {
 
     private static final String ISSUE_URL =
@@ -33,6 +36,7 @@ public final class ErrorReporter {
     private final Resources resources;
     private final TextView logField;
     private final TextView errorField;
+    private final AtomicLong reportGeneration = new AtomicLong();
 
     public ErrorReporter(Activity activity, Handler handler, Resources resources,
             TextView logField, TextView errorField) {
@@ -72,8 +76,9 @@ public final class ErrorReporter {
     }
 
     private void reportDialog(Throwable error, boolean saving) {
+        final long generation = reportGeneration.get();
         if (error instanceof OutOfMemoryError) {
-            showOutOfMemory();
+            showOutOfMemory(generation);
             return;
         }
         if (error == null || activity.isFinishing() || activity.isDestroyed())
@@ -93,7 +98,10 @@ public final class ErrorReporter {
                 remaining--;
             }
         }
-        handler.post(() -> showDialog(title, hint, details));
+        handler.post(() -> {
+            if (generation != reportGeneration.get()) return;
+            showDialog(title, hint, details);
+        });
     }
 
     private static int diagnose(Throwable error, boolean saving) {
@@ -131,8 +139,10 @@ public final class ErrorReporter {
     }
 
     public void show(CharSequence message) {
+        final long generation = reportGeneration.get();
         handler.post(() -> {
-            if (activity.isFinishing() || activity.isDestroyed())
+            if (generation != reportGeneration.get()
+                    || activity.isFinishing() || activity.isDestroyed())
                 return;
             errorField.setVisibility(View.VISIBLE);
             errorField.setText(message);
@@ -145,6 +155,7 @@ public final class ErrorReporter {
     }
 
     public void clear() {
+        reportGeneration.incrementAndGet();
         logField.setText("");
         clearError();
     }
@@ -184,12 +195,8 @@ public final class ErrorReporter {
                     d.dismiss();
                 })
                 .setNegativeButton(R.string.create_issue, (d, which) -> {
-                    try {
-                        activity.startActivity(new Intent(Intent.ACTION_VIEW,
-                                Uri.parse(ISSUE_URL + encodedBody)));
-                    } catch (android.content.ActivityNotFoundException e) {
-                        copyText(issueText);
-                    }
+                    launchIssue(Uri.parse(ISSUE_URL + encodedBody), activity::startActivity,
+                            () -> copyText(issueText));
                     d.dismiss();
                 })
                 .setNeutralButton(R.string.cancel, (d, which) -> d.dismiss())
@@ -197,9 +204,22 @@ public final class ErrorReporter {
         DialogStyler.show(activity, dialog, false);
     }
 
-    private void showOutOfMemory() {
+    static void launchIssue(Uri uri, Launcher launcher, Runnable fallback) {
+        try {
+            launcher.launch(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            fallback.run();
+        }
+    }
+
+    interface Launcher {
+        void launch(Intent intent);
+    }
+
+    private void showOutOfMemory(long generation) {
         handler.post(() -> {
-            if (activity.isFinishing() || activity.isDestroyed())
+            if (generation != reportGeneration.get()
+                    || activity.isFinishing() || activity.isDestroyed())
                 return;
             new MaterialAlertDialogBuilder(activity)
                     .setTitle(R.string.out_of_memory_title)

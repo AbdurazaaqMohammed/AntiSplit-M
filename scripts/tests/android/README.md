@@ -544,3 +544,34 @@ first 13 checks passing on API 31 `emulator-5554`. The Android run then stopped
 at the heap-limit assertion: `app_process` did not establish the requested
 24 MiB limit. The 96 MiB low-heap streaming claim is host-only. The assertion
 was not relaxed, and no production code changed.
+
+## Error presentation ownership
+
+Clearing an error invalidates queued error dialogs, text notifications, and
+out-of-memory messages. Clearing only inline text does not cancel unrelated
+dialogs. The fixtures use a separate reporter and test text fields so that
+existing merge diagnostics remain unchanged.
+
+Issue-launch fixtures inject missing handlers and permission denial. They check
+the existing copy-report fallback without opening a browser or using the clipboard.
+
+Run only these presentation checks with:
+
+```powershell
+& ./scripts/tests/android/run-merge-regression.ps1 -SkipBuild -TestMode ErrorPresentation
+```
+
+This mode requires `PASS error presentation checks`. It does not claim that the
+merge suite ran. The normal mode still requires its full-suite PASS marker.
+Both modes retain preference backup, restoration, and the instrumentation timeout.
+
+- `build/session-reliability/error-presentation-build.log`: debug and release
+  assembly and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/error-presentation-focused.log`: focused checks
+  passed on API 31 `emulator-5554`. Preference bytes and backup-file absence
+  were restored exactly; temporary test packages were removed.
+
+The preceding full run reached the 300-second deadline before these checks ran.
+Its logs are under `build/session-reliability/error-presentation-timeout/`.
+It is not counted as a passing full run. The focused run verifies presentation
+invalidation and issue-launch fallback only.

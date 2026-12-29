@@ -31,9 +31,11 @@ public final class MergeBatchTest extends Instrumentation {
     private volatile CountDownLatch resumed;
     private volatile boolean workerBlockTimedOut;
     private File output;
+    private String testMode = "All";
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        if (arguments != null) testMode = arguments.getString("testMode", "All");
         start();
     }
 
@@ -1350,11 +1352,19 @@ public final class MergeBatchTest extends Instrumentation {
         String[] keys = {"saveMode", "outputFolder", "signApk", "suffix", "selectSplitsForDevice"};
         int code = Activity.RESULT_CANCELED;
         try {
+            if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode))
+                throw new IllegalArgumentException("Unknown testMode: " + testMode);
             Intent launch = new Intent().setClassName(getTargetContext().getPackageName(),
                     "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = startActivitySync(launch);
             waitForIdleSync();
+            if ("ErrorPresentation".equals(testMode)) {
+                ErrorPresentationTest.run(this, activity);
+                result.putString("stream", "PASS error presentation checks\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             settings = field(activity, "settings");
             previous = new Object[keys.length];
             for (int i = 0; i < keys.length; i++) previous[i] = field(settings, keys[i]);
@@ -1456,6 +1466,8 @@ public final class MergeBatchTest extends Instrumentation {
                 @Override public void recreate() throws Exception { recreateActivity(); }
             });
             report("PASS retained update permission request and deterministic completion lifecycle");
+            ErrorPresentationTest.run(this, activity);
+            report("PASS cleared queued error presentations suppressed; issue launch fallback handled once");
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;
