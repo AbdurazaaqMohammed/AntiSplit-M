@@ -3,7 +3,6 @@ package com.abdurazaaqmohammed.utils;
 import static android.content.Context.DOWNLOAD_SERVICE;
 
 import android.app.DownloadManager;
-import android.content.Intent;
 import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Build;
@@ -93,8 +92,7 @@ public class UpdateUtil {
                 .setMessage(message)
                 .setPositiveButton(R.string.dl, (d, which) -> downloadUpdate(activity, release))
                 .setNegativeButton(R.string.github_release, (d, which) ->
-                        activity.startActivity(new Intent(Intent.ACTION_VIEW,
-                                Uri.parse(RELEASES_PAGE))))
+                        ExternalLinks.open(activity, Uri.parse(RELEASES_PAGE)))
                 .setNeutralButton(R.string.cancel, null)
                 .create();
         dialog.setOnDismissListener(d ->
@@ -103,22 +101,17 @@ public class UpdateUtil {
     }
 
     private static void downloadUpdate(final MainActivity activity, ReleaseInfo release) {
-        final String fileName = "AntiSplit-M.v" + release.version + APK_EXTENSION;
         Runnable enqueue = () -> {
-            DownloadManager.Request request = new DownloadManager.Request(
-                    Uri.parse(release.downloadUrl))
-                    .setTitle(fileName)
-                    .setDescription(fileName)
-                    .setMimeType("application/vnd.android.package-archive")
-                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE
-                            | DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-
-            DownloadManager downloadManager =
-                    (DownloadManager) activity.getSystemService(DOWNLOAD_SERVICE);
-            if (downloadManager == null)
-                return;
-            activity.downloadId = downloadManager.enqueue(request);
+            long downloadId = enqueueUpdate(release, request -> {
+                DownloadManager downloadManager =
+                        (DownloadManager) activity.getSystemService(DOWNLOAD_SERVICE);
+                if (downloadManager == null)
+                    throw new IllegalStateException("Download service is unavailable");
+                return downloadManager.enqueue(request);
+            }, () -> Toast.makeText(activity, R.string.update_download_failed,
+                    Toast.LENGTH_SHORT).show());
+            if (downloadId > 0)
+                activity.downloadId = downloadId;
         };
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
@@ -128,6 +121,32 @@ public class UpdateUtil {
         } else {
             enqueue.run();
         }
+    }
+
+    static long enqueueUpdate(ReleaseInfo release, DownloadEnqueuer enqueuer, Runnable failure) {
+        try {
+            String fileName = "AntiSplit-M.v" + release.version + APK_EXTENSION;
+            DownloadManager.Request request = new DownloadManager.Request(
+                    Uri.parse(release.downloadUrl))
+                    .setTitle(fileName)
+                    .setDescription(fileName)
+                    .setMimeType("application/vnd.android.package-archive")
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE
+                            | DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+
+            long downloadId = enqueuer.enqueue(request);
+            if (downloadId > 0)
+                return downloadId;
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException e) {
+            // Permission, request/destination, or download service failures.
+        }
+        failure.run();
+        return -1;
+    }
+
+    interface DownloadEnqueuer {
+        long enqueue(DownloadManager.Request request);
     }
 
     @NonNull

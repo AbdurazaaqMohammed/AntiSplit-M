@@ -1,6 +1,5 @@
 package com.abdurazaaqmohammed.AntiSplit.main;
 
-import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -22,6 +21,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 
 import com.abdurazaaqmohammed.AntiSplit.R;
+import com.abdurazaaqmohammed.utils.ExternalLinks;
 import com.abdurazaaqmohammed.utils.FileUtils;
 import com.abdurazaaqmohammed.utils.UpdateUtil;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -89,8 +89,10 @@ public final class SettingsSheet {
             } catch (PackageManager.NameNotFoundException ignored) {
             }
 
-            aboutView.findViewById(R.id.aboutGithub).setOnClickListener(v2 -> activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/AbdurazaaqMohammed/AntiSplit-M"))));
-            aboutView.findViewById(R.id.donate).setOnClickListener(v2 -> activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://paypal.me/AbdurazaaqMohammed"))));
+            aboutView.findViewById(R.id.aboutGithub).setOnClickListener(v2 -> ExternalLinks.open(
+                    activity, Uri.parse("https://github.com/AbdurazaaqMohammed/AntiSplit-M")));
+            aboutView.findViewById(R.id.donate).setOnClickListener(v2 -> ExternalLinks.open(
+                    activity, Uri.parse("https://paypal.me/AbdurazaaqMohammed")));
 
             List<AboutLibrary> libraries = Arrays.asList(
                     new AboutLibrary("APKEditor", "REAndroid", "https://github.com/REAndroid/APKEditor", "Apache-2.0", "Apache-2.0.txt"),
@@ -139,7 +141,8 @@ public final class SettingsSheet {
         new MaterialAlertDialogBuilder(activity)
                 .setTitle(lib.name)
                 .setMessage(message)
-                .setPositiveButton(activity.getString(R.string.github), (dialog, which) -> activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(lib.url))))
+                .setPositiveButton(activity.getString(R.string.github), (dialog, which) ->
+                        ExternalLinks.open(activity, Uri.parse(lib.url)))
                 .setNegativeButton(activity.getString(R.string.close), null)
                 .show();
     }

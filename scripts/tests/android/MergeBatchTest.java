@@ -1449,6 +1449,8 @@ public final class MergeBatchTest extends Instrumentation {
             StorageSettingsTest.run(this, activity);
             report("PASS storage permission launch fallback and isolated output-folder settings");
             completedWorkerCancellation(first, archiveOutput);
+            ExternalActionsTest.run(this, activity);
+            report("PASS external link and update enqueue error handling without external actions");
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;

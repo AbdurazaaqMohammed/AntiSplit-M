@@ -328,7 +328,7 @@ try {
     @'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:label="Merge regression"><provider android:name="dev.antisplit.regression.MetadataFailureProvider" android:authorities="dev.antisplit.regression.metadata" android:exported="true" android:grantUriPermissions="true"/></application><instrumentation android:name="dev.antisplit.regression.MergeBatchTest" android:targetPackage="com.abdurazaaqmohammed.AntiSplit"/></manifest>
 '@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
-    javac -encoding UTF-8 --release 8 -Xlint:-options -cp $android -d "$dir/classes" scripts/tests/android/MergeBatchTest.java scripts/tests/android/MetadataFailureProvider.java scripts/tests/android/InstallLaunchTest.java scripts/tests/android/StorageSettingsTest.java
+    javac -encoding UTF-8 --release 8 -Xlint:-options -cp $android -d "$dir/classes" scripts/tests/android/MergeBatchTest.java scripts/tests/android/MetadataFailureProvider.java scripts/tests/android/InstallLaunchTest.java scripts/tests/android/StorageSettingsTest.java scripts/tests/android/ExternalActionsTest.java
     Check
     jar cf "$dir/test.jar" -C "$dir/classes" .
     Check

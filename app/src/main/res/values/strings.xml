@@ -74,6 +74,8 @@
     <string name="changelog">Changelog</string>
     <string name="github_release">Go to GitHub Release</string>
     <string name="update_check_failed">Failed to check for update</string>
+    <string name="link_open_failed">Could not open this link.</string>
+    <string name="update_download_failed">Could not start the update download.</string>
     <string name="out_of_memory_title">Not enough memory</string>
     <string name="out_of_memory_message">The selected app is too large to merge on this device. Close other apps, remove unnecessary splits, or try again with a device that has more free memory.</string>
     <string name="install_failed">No app was found to install this APK</string>

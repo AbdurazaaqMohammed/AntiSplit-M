@@ -452,3 +452,20 @@ These checks do not recover settings from before a backup was taken.
 
 These checks ran on API 31 x86_64 `emulator-5554`. They establish restoration
 of the captured starting state, not the unknown pre-session settings.
+
+## External actions
+
+External-action fixtures inject missing link handlers, permission denials, and
+rejected update requests. They check one failure notification and preserve the
+single-launch policy. They do not open a browser or start a download.
+
+The enqueue checks cover positive, zero, and negative download IDs, unavailable
+service state, and invalid request URLs. Only a positive ID replaces the pending
+download ID. These checks do not establish live DownloadManager behavior.
+
+- `build/session-reliability/external-actions-build.log`: debug and release
+  assembly and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/external-actions-merge.log`: all integration checks
+  passed on API 31 x86_64 `emulator-5554`, including injected external failures.
+- `build/session-reliability/external-actions-parser.log`: all 49 offline parser
+  checks passed. The integration runner verified preference restoration.
