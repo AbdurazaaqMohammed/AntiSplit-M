@@ -17,6 +17,7 @@ public final class AppSettings {
 
     static final String PREFS_NAME = "set";
     static final String KEY_LANGUAGE = "lang";
+    private static final String KEY_APPEARANCE = "appearance";
 
     public int compressionLevel = Deflater.DEFAULT_COMPRESSION;
     public int saveMode = SAVE_ASK;
@@ -41,16 +42,13 @@ public final class AppSettings {
         AppSettings settings = new AppSettings();
 
         settings.language = prefs.getString(KEY_LANGUAGE, null);
-        settings.theme = prefs.getInt("theme", systemTheme(context));
-        if (settings.theme == 0)
-            settings.theme = systemTheme(context);
+        settings.loadAppearance(context, prefs);
         settings.checkForUpdates = prefs.getBoolean("checkForUpdates", true);
         settings.signApk = prefs.getBoolean("signApk", true);
         settings.force = prefs.getBoolean("force", false);
         settings.showDialog = prefs.getBoolean("showDialog", false);
         settings.selectSplitsForDevice = prefs.getBoolean("selectSplitsForDevice", false);
         settings.logEnabled = prefs.getBoolean("logEnabled", true);
-        settings.systemTheme = prefs.getBoolean("systemTheme", true);
         settings.saveMode = Math.max(SAVE_ASK,
                 Math.min(SAVE_TO_FOLDER, prefs.getInt("saveMode", SAVE_ASK)));
         settings.sortMode = prefs.getInt("sortMode", 0);
@@ -68,14 +66,16 @@ public final class AppSettings {
     public void save(Context context) {
         prefs(context).edit()
                 .putString(KEY_LANGUAGE, language)
-                .putInt("theme", theme)
+                .putString(KEY_APPEARANCE, systemTheme ? "system" : isLightTheme() ? "light"
+                        : theme == R.style.Theme_MyApp_Black ? "black" : "dark")
+                .remove("theme")
+                .remove("systemTheme")
                 .putBoolean("checkForUpdates", checkForUpdates)
                 .putBoolean("signApk", signApk)
                 .putBoolean("force", force)
                 .putBoolean("showDialog", showDialog)
                 .putBoolean("selectSplitsForDevice", selectSplitsForDevice)
                 .putBoolean("logEnabled", logEnabled)
-                .putBoolean("systemTheme", systemTheme)
                 .putInt("saveMode", saveMode)
                 .putInt("sortMode", sortMode)
                 .putInt("compressionLevel", compressionLevel)
@@ -83,6 +83,26 @@ public final class AppSettings {
                 .putString("lastVerChecked", lastVersionChecked)
                 .putString("outputFolder", outputFolder)
                 .apply();
+    }
+
+    private void loadAppearance(Context context, SharedPreferences prefs) {
+        String appearance = prefs.getString(KEY_APPEARANCE, null);
+        if (appearance == null && !prefs.getBoolean("systemTheme", true)) {
+            // IDs from the previous build. R.style values can change when resources move.
+            switch (prefs.getInt("theme", 0)) {
+                case 0x7f120277: appearance = "black"; break;
+                case 0x7f120278: appearance = "dark"; break;
+                case 0x7f120279: appearance = "light"; break;
+            }
+        }
+        systemTheme = false;
+        if ("light".equals(appearance)) theme = R.style.Theme_MyApp_Light;
+        else if ("dark".equals(appearance)) theme = R.style.Theme_MyApp_Dark;
+        else if ("black".equals(appearance)) theme = R.style.Theme_MyApp_Black;
+        else {
+            systemTheme = true;
+            theme = systemTheme(context);
+        }
     }
 
     public boolean isLightTheme() {

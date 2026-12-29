@@ -71,12 +71,17 @@ public final class SettingsSheet {
                     bottom, bottom, bottom, bottom });
         }
 
-        setupTheme(content);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.settings)
+                .setView(content)
+                .setPositiveButton(R.string.close, null)
+                .create();
+        setupTheme(content, dialog);
         setupSuffix(content);
         setupSwitches(content);
         setupSaveMode(content);
         setupCompressionLevel(content);
-        setupLanguage(content);
+        setupLanguage(content, dialog);
         content.findViewById(R.id.abt).setOnClickListener(v -> {
             View aboutView = LayoutInflater.from(activity).inflate(R.layout.dialog_about, null);
 
@@ -119,11 +124,6 @@ public final class SettingsSheet {
                     .setView(aboutView)
                     .show();
         });
-        AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
-                .setTitle(R.string.settings)
-                .setView(content)
-                .setPositiveButton(R.string.close, (d, which) -> d.dismiss())
-                .create();
         DialogStyler.show(activity, dialog);
     }
 
@@ -167,7 +167,7 @@ public final class SettingsSheet {
         }
 
     }
-    private void setupTheme(ScrollView content) {
+    private void setupTheme(ScrollView content, AlertDialog dialog) {
         MaterialButtonToggleGroup themeButtons = content.findViewById(R.id.themeToggleGroup);
         themeButtons.check(settings.systemTheme ? R.id.systemThemeButton
                 : settings.theme == R.style.Theme_MyApp_Light ? R.id.lightThemeButton
@@ -193,6 +193,7 @@ public final class SettingsSheet {
                 return;
             settings.systemTheme = systemTheme;
             settings.theme = theme;
+            dialog.dismiss();
             activity.recreateForSettingsChange(theme);
         });
     }
@@ -329,7 +330,7 @@ public final class SettingsSheet {
                 (parent, view, position, id) -> settings.compressionLevel = position - 1);
     }
 
-    private void setupLanguage(ScrollView content) {
+    private void setupLanguage(ScrollView content, AlertDialog settingsDialog) {
         content.findViewById(R.id.langPicker).setOnClickListener(v -> {
             final String[] languageCodes = resources.getStringArray(R.array.langs);
             String[] languageNames = resources.getStringArray(R.array.langs_display);
@@ -346,6 +347,7 @@ public final class SettingsSheet {
                     .setSingleChoiceItems(languageNames, selectedIndex, (d, which) -> {
                         settings.language = languageCodes[which];
                         d.dismiss();
+                        settingsDialog.dismiss();
                         activity.recreateForLanguageChange();
                     })
                     .create();
