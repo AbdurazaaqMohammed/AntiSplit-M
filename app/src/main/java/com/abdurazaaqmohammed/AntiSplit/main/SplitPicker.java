@@ -39,6 +39,7 @@ public final class SplitPicker {
 
     private String[] itemNames;
     private boolean[] checkedItems;
+    private DeviceSpecsUtil.Selection selection;
     private int splitCount;
 
     public SplitPicker(MainActivity activity, DeviceSpecsUtil deviceSpecs, MyAPKLogger logger,
@@ -65,6 +66,7 @@ public final class SplitPicker {
     private void loadSplits() throws Exception {
         List<String> splits = deviceSpecs.getListOfSplits(archiveUri);
         Collections.sort(splits, CompareUtils::compareByName);
+        selection = deviceSpecs.selectionFor(splits);
         splitCount = splits.size();
 
         itemNames = new String[HEADER_COUNT + splitCount];
@@ -99,115 +101,59 @@ public final class SplitPicker {
 
     private void onItemChecked(DialogInterface dialog, int which, boolean isChecked) {
         ListView listView = ((AlertDialog) dialog).getListView();
-        if (which == INDEX_SELECT_ALL) {
-            setAllSplitsChecked(listView, isChecked);
-            return;
-        }
-        if (which == INDEX_DEVICE_ALL) {
-            selectForDevice(listView, isChecked);
-            return;
-        }
-        if (which == INDEX_DEVICE_ARCHITECTURE) {
-            applySelection(listView, isChecked, SelectionType.ARCHITECTURE);
-            return;
-        }
-        if (which == INDEX_DEVICE_DENSITY) {
-            applySelection(listView, isChecked, SelectionType.DENSITY);
-            ensureDensitySelected(listView);
-            return;
-        }
-        if (which == INDEX_DEVICE_LANGUAGE) {
-            applySelection(listView, isChecked, SelectionType.LANGUAGE);
-            return;
-        }
-
         checkedItems[which] = isChecked;
-        if (!isChecked)
-            listView.setItemChecked(INDEX_SELECT_ALL, checkedItems[INDEX_SELECT_ALL] = false);
-        else
-            listView.setItemChecked(INDEX_SELECT_ALL, checkedItems[INDEX_SELECT_ALL] = allSplitsChecked());
-    }
-
-    private void setAllSplitsChecked(ListView listView, boolean isChecked) {
-        for (int i = HEADER_COUNT; i < checkedItems.length; i++)
-            listView.setItemChecked(i, checkedItems[i] = isChecked);
-    }
-
-    private void selectForDevice(ListView listView, boolean isChecked) {
-        List<String> excluded = isChecked
-                ? deviceSpecs.getSplitsForDevice(splitNames())
-                : java.util.Collections.emptyList();
-        for (int i = HEADER_COUNT; i < checkedItems.length; i++)
-            listView.setItemChecked(i,
-                    checkedItems[i] = isChecked && !excluded.contains(itemNames[i]));
-        if (isChecked)
-            ensureDensitySelected(listView);
-    }
-
-    private List<String> splitNames() {
-        List<String> names = new ArrayList<>(splitCount);
-        for (int i = HEADER_COUNT; i < itemNames.length; i++)
-            names.add(itemNames[i]);
-        return names;
-    }
-
-    private enum SelectionType {
-        ARCHITECTURE,
-        DENSITY,
-        LANGUAGE
-    }
-
-    private void applySelection(ListView listView, boolean isChecked, SelectionType type) {
-        List<String> all = splitNames();
-        for (int i = HEADER_COUNT; i < checkedItems.length; i++) {
-            if (!matches(type, itemNames[i], all))
-                continue;
-            listView.setItemChecked(i, checkedItems[i] = isChecked);
-        }
-        if (isChecked)
-            syncSelectAll(listView);
-    }
-
-    private boolean matches(SelectionType type, String itemName, List<String> allSplits) {
-        if (type == SelectionType.ARCHITECTURE)
-            return deviceSpecs.shouldIncludeArchitecture(itemName, allSplits);
-        if (type == SelectionType.DENSITY)
-            return deviceSpecs.shouldIncludeDensity(itemName);
-        return deviceSpecs.shouldIncludeLanguage(itemName);
-    }
-
-    private void ensureDensitySelected(ListView listView) {
-        for (int i = HEADER_COUNT; i < checkedItems.length; i++) {
-            if (checkedItems[i] && DeviceSpecsUtil.isDensity(itemNames[i]))
-                return;
-        }
-        for (int i = HEADER_COUNT; i < checkedItems.length; i++) {
-            if (DeviceSpecsUtil.hasDensity(itemNames[i], "hdpi")) {
-                listView.setItemChecked(i, checkedItems[i] = true);
-                return;
+        if (which < HEADER_COUNT) {
+            for (int i = HEADER_COUNT; i < checkedItems.length; i++) {
+                boolean match = matches(which, itemNames[i]);
+                // The device preset replaces the selection. Category toggles only change matches.
+                if (match || which == INDEX_DEVICE_ALL)
+                    setChecked(listView, i, isChecked && match);
             }
         }
+        syncHeaders(listView);
     }
 
-    private void syncSelectAll(ListView listView) {
-        listView.setItemChecked(INDEX_SELECT_ALL, checkedItems[INDEX_SELECT_ALL] = allSplitsChecked());
-    }
-
-    private boolean allSplitsChecked() {
-        for (int i = HEADER_COUNT; i < checkedItems.length; i++) {
-            if (!checkedItems[i])
-                return false;
+    private boolean matches(int header, String name) {
+        switch (header) {
+            case INDEX_SELECT_ALL: return true;
+            case INDEX_DEVICE_ALL: return selection.includes(name);
+            case INDEX_DEVICE_ARCHITECTURE: return selection.architecture(name);
+            case INDEX_DEVICE_DENSITY: return selection.density(name);
+            case INDEX_DEVICE_LANGUAGE: return selection.language(name);
+            default: throw new IllegalArgumentException("Unknown split group");
         }
-        return splitCount > 0;
+    }
+
+    private void setChecked(ListView listView, int index, boolean checked) {
+        if (checkedItems[index] != checked)
+            listView.setItemChecked(index, checkedItems[index] = checked);
+    }
+
+    private void syncHeaders(ListView listView) {
+        for (int header = 0; header < HEADER_COUNT; header++) {
+            setChecked(listView, header, groupChecked(header));
+        }
+    }
+
+    private boolean groupChecked(int header) {
+        boolean any = false;
+        for (int i = HEADER_COUNT; i < checkedItems.length; i++) {
+            if (matches(header, itemNames[i])) {
+                if (!checkedItems[i]) return false;
+                any = true;
+            } else if (header == INDEX_DEVICE_ALL && checkedItems[i]) {
+                return false; // The device preset must match exactly.
+            }
+        }
+        return any;
     }
 
     private void checkBaseApk(AlertDialog dialog) {
         ListView listView = dialog.getListView();
         for (int i = HEADER_COUNT; i < itemNames.length; i++) {
             if (DeviceSpecsUtil.isBaseApk(itemNames[i])) {
-                listView.setItemChecked(i, checkedItems[i] = true);
-                listView.setItemChecked(INDEX_SELECT_ALL,
-                        checkedItems[INDEX_SELECT_ALL] = allSplitsChecked());
+                setChecked(listView, i, true);
+                syncHeaders(listView);
                 return;
             }
         }
