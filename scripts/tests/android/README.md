@@ -469,3 +469,27 @@ download ID. These checks do not establish live DownloadManager behavior.
   passed on API 31 x86_64 `emulator-5554`, including injected external failures.
 - `build/session-reliability/external-actions-parser.log`: all 49 offline parser
   checks passed. The integration runner verified preference restoration.
+
+## Retained update completion
+
+Update requests awaiting storage permission retain only their version and URL,
+not an Activity callback. Download tracking survives Activity recreation. Resume
+and completion broadcasts use the same status-query path. Only a resumed owner
+receives completion, and tracking is consumed before the installer is called.
+
+Offline fixtures use queued executors, fake status readers, and fake completion
+listeners. They cover detached owners, duplicate triggers, stale query results,
+query failures, and completion arriving while a pending query is in flight.
+The permission-request fixture also recreates the real Activity.
+
+These checks do not download or install an update. Tracking does not survive
+process death. Live DownloadManager and legacy-device permission behavior remain
+outside these fixtures.
+
+- `build/session-reliability/update-lifecycle-build.log`: debug and release
+  assembly and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/update-lifecycle-merge.log`: all integration checks
+  passed on API 31 x86_64 `emulator-5554`, including retained permission data and
+  coalesced completion triggers. Preferences were restored exactly.
+- `build/session-reliability/update-lifecycle-parser.log`: all 49 offline parser
+  checks passed.

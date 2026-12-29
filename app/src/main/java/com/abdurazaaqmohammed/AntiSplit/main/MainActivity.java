@@ -2,8 +2,6 @@ package com.abdurazaaqmohammed.AntiSplit.main;
 
 import static com.abdurazaaqmohammed.utils.LegacyUtils.aboveSdk20;
 
-import static android.content.Context.DOWNLOAD_SERVICE;
-
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.DownloadManager;
@@ -58,15 +56,16 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements UpdateState.Listener {
 
     static final int REQUEST_OPEN_ARCHIVE = 1;
     static final int REQUEST_SAVE_AS = 2;
     static final int REQUEST_STORAGE_PERMISSION = 9;
     static final int REQUEST_UPDATE_PERMISSION = 10;
 
-    public long downloadId;
-    public Runnable checkUpdateAfterStoragePermission;
+    private UpdateState updateState;
+    private UpdateState.StatusReader updateStatusReader;
+    private boolean updateForeground;
 
     private Handler handler;
     private Resources rss;
@@ -154,6 +153,8 @@ public class MainActivity extends AppCompatActivity {
         applySystemBarAppearance();
 
         retained = new ViewModelProvider(this).get(ResultState.class);
+        updateState = new ViewModelProvider(this).get(UpdateState.class);
+        updateStatusReader = UpdateState.applicationReader(getApplicationContext());
         results = retained.results;
         batchStatus = retained.status;
         bindViews();
@@ -530,10 +531,9 @@ public class MainActivity extends AppCompatActivity {
 
     private void handlePermissionResult(int requestCode, boolean granted) {
         if (requestCode == REQUEST_UPDATE_PERMISSION) {
-            Runnable download = checkUpdateAfterStoragePermission;
-            checkUpdateAfterStoragePermission = null;
-            if (granted && download != null)
-                download.run();
+            UpdateState.PendingRequest request = updateState.takePendingRequest();
+            if (granted && request != null)
+                enqueueUpdate(request);
             return;
         }
         if (requestCode == REQUEST_STORAGE_PERMISSION && !granted)
@@ -559,23 +559,65 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    public void requestUpdate(String version, String url) {
+        UpdateState.PendingRequest request = new UpdateState.PendingRequest(version, url);
+        updateState.setPendingRequest(request);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                && FileUtils.doesNotHaveStoragePerm(this)) {
+            checkStoragePerm(REQUEST_UPDATE_PERMISSION);
+        } else {
+            enqueueUpdate(updateState.takePendingRequest());
+        }
+    }
+
+    private void enqueueUpdate(UpdateState.PendingRequest request) {
+        long id = UpdateUtil.enqueueUpdate(this, request.version, request.url);
+        if (id > 0) {
+            updateState.trackDownload(id);
+            if (updateForeground) reconcileUpdate();
+        }
+    }
+
+    public void updateDownloadFailed() {
+        updateState.reportFailure();
+    }
+
+    @Override
+    public void ready(Uri uri) {
+        InstallUtil.installApk(this, uri);
+    }
+
+    @Override
+    public void failed() {
+        Toast.makeText(this, R.string.update_download_failed, Toast.LENGTH_SHORT).show();
+    }
+
+    private void reconcileUpdate() {
+        if (updateForeground) updateState.reconcile(updateStatusReader);
+    }
+
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     @Override
     protected void onResume() {
         super.onResume();
         retained.attach(this);
-        if (receiverRegistered)
-            return;
-        IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        else
-            registerReceiver(downloadReceiver, filter);
-        receiverRegistered = true;
+        if (!receiverRegistered) {
+            IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+                registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            else
+                registerReceiver(downloadReceiver, filter);
+            receiverRegistered = true;
+        }
+        updateForeground = true;
+        updateState.attach(this);
+        reconcileUpdate();
     }
 
     @Override
     protected void onPause() {
+        updateForeground = false;
+        updateState.detach(this);
         if (receiverRegistered) {
             try {
                 unregisterReceiver(downloadReceiver);
@@ -590,6 +632,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         destroyed = true;
+        if (updateState != null) updateState.detach(this);
         if (retained != null) retained.detach(this);
         if (isChangingConfigurations()) {
             retained.status = merging
@@ -625,15 +668,9 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void onReceive(Context context, Intent intent) {
             long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-            if (id != downloadId)
+            if (id <= 0 || id != updateState.getDownloadId())
                 return;
-            DownloadManager downloadManager =
-                    (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-            if (downloadManager == null)
-                return;
-            Uri uri = downloadManager.getUriForDownloadedFile(id);
-            if (uri != null)
-                InstallUtil.installApk(MainActivity.this, uri);
+            reconcileUpdate();
         }
     };
 

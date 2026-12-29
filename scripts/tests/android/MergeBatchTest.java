@@ -1451,6 +1451,11 @@ public final class MergeBatchTest extends Instrumentation {
             completedWorkerCancellation(first, archiveOutput);
             ExternalActionsTest.run(this, activity);
             report("PASS external link and update enqueue error handling without external actions");
+            UpdateLifecycleTest.run(this, new UpdateLifecycleTest.Activities() {
+                @Override public Activity current() { return activity; }
+                @Override public void recreate() throws Exception { recreateActivity(); }
+            });
+            report("PASS retained update permission request and deterministic completion lifecycle");
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;

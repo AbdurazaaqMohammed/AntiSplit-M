@@ -5,7 +5,6 @@ import static android.content.Context.DOWNLOAD_SERVICE;
 import android.app.DownloadManager;
 import android.content.res.Resources;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Environment;
 import android.text.Html;
 import android.text.TextUtils;
@@ -90,7 +89,8 @@ public class UpdateUtil {
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.update)
                 .setMessage(message)
-                .setPositiveButton(R.string.dl, (d, which) -> downloadUpdate(activity, release))
+                .setPositiveButton(R.string.dl, (d, which) ->
+                        activity.requestUpdate(release.version, release.downloadUrl))
                 .setNegativeButton(R.string.github_release, (d, which) ->
                         ExternalLinks.open(activity, Uri.parse(RELEASES_PAGE)))
                 .setNeutralButton(R.string.cancel, null)
@@ -100,27 +100,14 @@ public class UpdateUtil {
         DialogStyler.show(activity, dialog);
     }
 
-    private static void downloadUpdate(final MainActivity activity, ReleaseInfo release) {
-        Runnable enqueue = () -> {
-            long downloadId = enqueueUpdate(release, request -> {
-                DownloadManager downloadManager =
-                        (DownloadManager) activity.getSystemService(DOWNLOAD_SERVICE);
-                if (downloadManager == null)
-                    throw new IllegalStateException("Download service is unavailable");
-                return downloadManager.enqueue(request);
-            }, () -> Toast.makeText(activity, R.string.update_download_failed,
-                    Toast.LENGTH_SHORT).show());
-            if (downloadId > 0)
-                activity.downloadId = downloadId;
-        };
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
-                && FileUtils.doesNotHaveStoragePerm(activity)) {
-            activity.checkUpdateAfterStoragePermission = enqueue;
-            activity.checkStoragePerm(10);
-        } else {
-            enqueue.run();
-        }
+    public static long enqueueUpdate(final MainActivity activity, String version, String url) {
+        return enqueueUpdate(new ReleaseInfo(version, url, ""), request -> {
+            DownloadManager downloadManager =
+                    (DownloadManager) activity.getSystemService(DOWNLOAD_SERVICE);
+            if (downloadManager == null)
+                throw new IllegalStateException("Download service is unavailable");
+            return downloadManager.enqueue(request);
+        }, activity::updateDownloadFailed);
     }
 
     static long enqueueUpdate(ReleaseInfo release, DownloadEnqueuer enqueuer, Runnable failure) {
