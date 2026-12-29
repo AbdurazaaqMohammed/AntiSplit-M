@@ -1002,6 +1002,146 @@ public final class MergeBatchTest extends Instrumentation {
         }
     }
 
+    private void completedWorkerCancellation(File archive, File expected) throws Exception {
+        File directory = new File(output.getParentFile(), "delivery-cancel-" + java.util.UUID.randomUUID());
+        if (!directory.mkdir()) throw new AssertionError("Cannot create delivery cancellation folder");
+        File sentinelFile = new File(directory, "retained-source.apk");
+        try (InputStream in = new java.io.FileInputStream(expected);
+             FileOutputStream out = new FileOutputStream(sentinelFile)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+        }
+        Object sentinel = apk(sentinelFile, "delivery-retained.apk");
+        Object merger = field(activity, "merger");
+        Object listener = field(merger, "listener");
+        Object[] previous = new Object[3];
+        int[] callbacks = new int[4]; // started, merged, failed, finished
+        List<Object> postStart = new ArrayList<>();
+        Map<Object, Throwable> retainedFailures = new java.util.IdentityHashMap<>();
+        List<File> undelivered = new ArrayList<>();
+        java.util.Set<String> cacheBefore = new java.util.HashSet<>(Arrays.asList(activity.getCacheDir().list()));
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch releaseMain = new CountDownLatch(1);
+        CountDownLatch mainDone = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        mainChecked(() -> {
+            Object settings = field(activity, "settings");
+            previous[0] = field(settings, "saveMode");
+            previous[1] = field(settings, "outputFolder");
+            previous[2] = field(settings, "selectSplitsForDevice");
+            set(settings, "saveMode", 2);
+            set(settings, "outputFolder", directory.getPath());
+            set(settings, "selectSplitsForDevice", false);
+            addResult(sentinel);
+            Class<?> contract = Class.forName("com.abdurazaaqmohammed.AntiSplit.main.MergeController$Listener",
+                    true, activity.getClassLoader());
+            Object observer = java.lang.reflect.Proxy.newProxyInstance(activity.getClassLoader(),
+                    new Class<?>[]{contract}, (proxy, method, args) -> {
+                        String name = method.getName();
+                        if (name.equals("onMergeStarted")) callbacks[0]++;
+                        else if (name.equals("onMerged")) callbacks[1]++;
+                        else if (name.equals("onMergeFailed")) callbacks[2]++;
+                        else if (name.equals("onBatchFinished")) {
+                            callbacks[3]++;
+                            if (!Boolean.TRUE.equals(args[0]))
+                                failure.compareAndSet(null, new AssertionError("Delivery cancellation finished without cancellation"));
+                        }
+                        try {
+                            method.setAccessible(true);
+                            return method.invoke(listener, args);
+                        } catch (Throwable error) {
+                            failure.compareAndSet(null, error);
+                            return null;
+                        }
+                    });
+            set(merger, "listener", observer);
+        });
+        try {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try {
+                    invoke(merger, "mergeArchive", new Class<?>[]{Uri.class, List.class}, Uri.fromFile(archive), null);
+                    postStart.addAll((List<?>) field(field(activity, "results"), "files"));
+                    retainedFailures.putAll(saveFailures());
+                    started.countDown();
+                    if (!releaseMain.await(90, TimeUnit.SECONDS))
+                        throw new AssertionError("Delivery cancellation main gate timed out");
+                    if (failure.get() == null) {
+                        if (field(merger, "worker") != null || !(Boolean) field(merger, "running"))
+                            throw new AssertionError("Worker not detached before UI cancellation");
+                        ((android.view.View) field(activity, "cancelButton")).performClick();
+                    }
+                } catch (Throwable error) { failure.compareAndSet(null, error); }
+                finally { started.countDown(); mainDone.countDown(); }
+            });
+            try {
+                if (!started.await(10, TimeUnit.SECONDS)) throw new AssertionError("Merge did not start");
+                if (failure.get() != null) throw new AssertionError("Main merge setup failed", failure.get());
+                Class<?> background = Class.forName("com.abdurazaaqmohammed.utils.BackgroundTask", true, activity.getClassLoader());
+                Field executor = background.getDeclaredField("EXECUTOR");
+                executor.setAccessible(true);
+                CountDownLatch barrier = new CountDownLatch(1);
+                boolean[] interrupted = new boolean[1];
+                ((ExecutorService) executor.get(null)).execute(() -> {
+                    interrupted[0] = Thread.currentThread().isInterrupted();
+                    barrier.countDown();
+                });
+                if (!barrier.await(60, TimeUnit.SECONDS)) throw new AssertionError("Actual merge worker did not finish");
+                if (interrupted[0]) throw new AssertionError("Completed worker retained interruption");
+                for (File file : activity.getCacheDir().listFiles())
+                    if (file.getName().startsWith("merge_") && !cacheBefore.contains(file.getName())) undelivered.add(file);
+                if (undelivered.size() != 1) throw new AssertionError("Expected one undelivered merge directory");
+                File[] pending = undelivered.get(0).listFiles();
+                if (pending == null || pending.length != 1) throw new AssertionError("Expected completed undelivered APK");
+                samePayloads(expected, pending[0]);
+            } catch (Throwable error) {
+                failure.compareAndSet(null, error);
+            } finally { releaseMain.countDown(); }
+            if (!mainDone.await(10, TimeUnit.SECONDS)) throw new AssertionError("Main gate did not release");
+            if (failure.get() != null) throw new AssertionError("Delivery cancellation failed", failure.get());
+            awaitMerge();
+            if (failure.get() != null) throw new AssertionError("Delivery callback failed", failure.get());
+            checkStatus("merge_cancelled");
+            for (File file : undelivered) if (file.exists()) throw new AssertionError("Undelivered APK directory leaked");
+            fileCount(directory, 1); // Only the earlier unsaved sentinel, never a published output.
+            sameBytes(expected, sentinelFile);
+            mainChecked(() -> {
+                if (!postStart.equals(field(field(activity, "results"), "files")) || saved().containsKey(sentinel)
+                        || !postStart.contains(sentinel) || operation() != null || !queue().isEmpty()
+                        || callbacks[0] != 1 || callbacks[1] != 0 || callbacks[2] != 0 || callbacks[3] != 1
+                        || (Boolean) field(merger, "running") || field(merger, "worker") != null)
+                    throw new AssertionError("Delivery cancellation changed results or delivered extra callbacks");
+                set(merger, "listener", listener);
+            });
+            merge(archive);
+            fileCount(directory, 2);
+            checkStatus(retainedFailures.isEmpty() ? "apk_saved" : "expressive_finished_errors");
+            for (File file : directory.listFiles()) if (!file.equals(sentinelFile)) samePayloads(expected, file);
+            sameBytes(expected, sentinelFile);
+            mainChecked(() -> {
+                int finished = activity.getResources().getIdentifier(
+                        "expressive_finished", "string", activity.getPackageName());
+                Object current = invoke(field(activity, "results"), "current", new Class<?>[0]);
+                if (saved().containsKey(sentinel) || (Boolean) field(merger, "running")
+                        || field(merger, "worker") != null || operation() != null || !queue().isEmpty()
+                        || !retainedFailures.equals(saveFailures()) || saved().get(current) == null
+                        || !Integer.valueOf(finished).equals(field(activity, "batchStatus")))
+                    throw new AssertionError("Next merge did not recover cleanly");
+            });
+            report("PASS completed-worker cancellation: queued output discarded once; retained unsaved APK intact; next merge saved");
+        } finally {
+            releaseMain.countDown();
+            if (!mainDone.await(10, TimeUnit.SECONDS)) throw new AssertionError("Main gate cleanup timed out");
+            mainChecked(() -> {
+                set(merger, "listener", listener);
+                Object settings = field(activity, "settings");
+                set(settings, "saveMode", previous[0]);
+                set(settings, "outputFolder", previous[1]);
+                set(settings, "selectSplitsForDevice", previous[2]);
+            });
+        }
+    }
+
     private void lifecycleSaves(File source) throws Exception {
         File directory = new File(output.getParentFile(), "lifecycle");
         if (!directory.mkdir()) throw new AssertionError("Cannot create lifecycle folder");
@@ -1308,6 +1448,7 @@ public final class MergeBatchTest extends Instrumentation {
             queuedWorkerCancellation(first, archiveOutput);
             StorageSettingsTest.run(this, activity);
             report("PASS storage permission launch fallback and isolated output-folder settings");
+            completedWorkerCancellation(first, archiveOutput);
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;

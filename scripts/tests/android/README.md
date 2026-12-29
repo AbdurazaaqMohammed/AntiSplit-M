@@ -59,7 +59,8 @@ Reports are under `build/writer-regression/<GUID>/`.
 
 The script writes `build/merge-integration/device-test.log`. Its output names
 the private device folder that contains the fixtures and merged APKs. User
-preferences are not saved by these tests. The debug app remains installed.
+preferences can be written when the Activity pauses. See the preference
+preservation limit below. The debug app remains installed.
 
 ## Verified performance-change state
 
@@ -406,3 +407,48 @@ one-second timeout with exit 1. The expected timeout message survived an empty
 PID response. Cleanup restored the storage app-op to `default` and removed both
 temporary test packages. The normal passing run is recorded separately in
 `bounded-storage-merge.log`.
+
+## Completed-worker cancellation
+
+The integration test also holds UI delivery until a real merge worker returns.
+It cancels before the queued output callback runs. The undelivered APK must be
+removed without changing an earlier unsaved result. A subsequent merge must
+still save correctly. Bounded latches control this ordering; no large fixture
+or timing-only delay is used.
+
+## Preference preservation limit
+
+Earlier interrupted runs could persist temporary test settings. No preference
+snapshot from before this session was found. Do not infer the original values
+from defaults or from a later successful run. Preference preservation protects
+the state captured for a new run; it cannot recover the unknown earlier state.
+
+The runner stops the target before taking a byte-exact snapshot of
+`shared_prefs/set.xml` and `shared_prefs/set.xml.bak`. It records file absence
+separately. Backups remain in a unique folder under
+`build/merge-integration/preference-backups/`. Do not publish these files: they
+can contain local paths and user settings.
+
+After success, failure, or timeout, the runner stops the target and restores
+the captured bytes and file absence. It verifies the result before reporting
+cleanup success. A failed or incomplete snapshot prevents instrumentation.
+A failed restore keeps the backup and reports an error. The runner does not
+restart the app after restoration.
+
+Preference transfers use `adb shell -T` and binary streams. Shell-v2 exit codes
+distinguish confirmed absence from read failure. The transport was checked with
+remote exit codes 0, 3, and 4, and a binary round trip containing NUL and `FF`.
+These checks do not recover settings from before a backup was taken.
+
+### Recorded preservation checks
+
+- `build/session-reliability/preference-normal-merge.log`: all integration
+  checks passed, including completed-worker cancellation and recovery.
+- `build/session-reliability/preference-timeout-merge.log`: an intentional
+  one-second timeout returned exit 1 and ran preference restoration.
+- Both runs restored the same 776-byte `set.xml` snapshot and kept
+  `set.xml.bak` absent. Each run's `restore.log` records the verified hash.
+  The storage app-op returned to `default`; temporary test packages were removed.
+
+These checks ran on API 31 x86_64 `emulator-5554`. They establish restoration
+of the captured starting state, not the unknown pre-session settings.

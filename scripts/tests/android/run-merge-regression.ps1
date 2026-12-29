@@ -18,6 +18,8 @@ $package = 'com.abdurazaaqmohammed.AntiSplit'
 $fixturePackage = 'dev.antisplit.regression.sample'
 $fixtureInstalled = $false
 $testAttempted = $false
+$preferenceSnapshot = $null
+$cleanupErrors = New-Object 'System.Collections.Generic.List[string]'
 function Check { if ($LASTEXITCODE -ne 0) { throw "Command failed: $LASTEXITCODE" } }
 
 # Use CLR callbacks, not PowerShell event handlers: output must drain while WaitForExit blocks.
@@ -27,6 +29,36 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
+public static class MergePreferenceProcess {
+    public static int Run(string exe, string args, string input, string output, string error, int timeout) {
+        using (Process p = new Process()) {
+            p.StartInfo = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
+            using (FileStream dst = File.Create(output))
+            using (FileStream err = File.Create(error)) {
+                p.Start();
+                Task stdout = p.StandardOutput.BaseStream.CopyToAsync(dst);
+                Task stderr = p.StandardError.BaseStream.CopyToAsync(err);
+                Task stdin = Task.Run(async () => {
+                    try { if (!String.IsNullOrEmpty(input)) using (FileStream src = File.OpenRead(input))
+                        await src.CopyToAsync(p.StandardInput.BaseStream); }
+                    finally { p.StandardInput.Close(); }
+                });
+                try {
+                    Stopwatch clock = Stopwatch.StartNew();
+                    if (!p.WaitForExit(timeout)) throw new TimeoutException("Preference client timed out");
+                    int left = Math.Max(0, timeout - (int)clock.ElapsedMilliseconds);
+                    if (!Task.WaitAll(new Task[] { stdout, stderr, stdin }, left))
+                        throw new TimeoutException("Preference streams timed out");
+                    return p.ExitCode;
+                } finally {
+                    if (!p.HasExited) { p.Kill(); p.WaitForExit(2000); }
+                }
+            }
+        }
+    }
+}
 public sealed class MergeRegressionProcess : IDisposable {
     private readonly Process process = new Process();
     private readonly object gate = new object();
@@ -82,6 +114,76 @@ public sealed class MergeRegressionProcess : IDisposable {
     }
 }
 '@
+}
+
+function Invoke-PreferenceCommand([string]$Command, [string]$Stem, [string]$InputPath = $null) {
+    $arguments = "-s `"$Serial`" $Command"
+    $inputFile = if ([string]::IsNullOrEmpty($InputPath)) { $null } else { $InputPath }
+    $exitCode = [MergePreferenceProcess]::Run($adb, $arguments, $inputFile, "$Stem.out", "$Stem.err", 10000)
+    "command=$Command exit=$exitCode" | Add-Content -Encoding UTF8 "$script:preferenceRun/commands.log"
+    return $exitCode
+}
+
+function Get-PreferenceFile([string]$Name, [string]$Stem) {
+    # Only inspect these two named preference files. Failure to inspect is never absence.
+    $path = "shared_prefs/$Name"
+    $probe = "if [ -e $path ] || [ -L $path ]; then test -f $path && test -r $path || exit 4; exit 0; fi; if [ -e shared_prefs ]; then test -d shared_prefs && test -r shared_prefs && test -x shared_prefs || exit 4; else test -r . && test -x . || exit 4; fi; exit 3"
+    # shell-v2 propagates the remote status; -T preserves binary streams without a PTY.
+    $code = Invoke-PreferenceCommand "shell -T run-as $package sh -c `"'$probe'`"" "$Stem-probe"
+    if ($code -eq 3) { return @{ Name = $Name; Exists = $false } }
+    if ($code -ne 0) { throw "Preference existence check failed: $Name; backup=$script:preferenceRun" }
+    $code = Invoke-PreferenceCommand "shell -T run-as $package cat $path" $Stem
+    if ($code -ne 0) { throw "Preference read failed: $Name; backup=$script:preferenceRun" }
+    return @{ Name = $Name; Exists = $true; Path = "$Stem.out";
+        Size = (Get-Item "$Stem.out").Length; Hash = (Get-FileHash -Algorithm SHA256 "$Stem.out").Hash }
+}
+
+function Save-TargetPreferences {
+    $script:preferenceRun = "$dir/preference-backups/$([Guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Path $script:preferenceRun | Out-Null
+    if ((Invoke-PreferenceCommand "shell am force-stop $package" "$script:preferenceRun/stop-before") -ne 0) {
+        throw 'Cannot stop target before preference snapshot'
+    }
+    $entries = @()
+    foreach ($name in @('set.xml', 'set.xml.bak')) {
+        $entry = Get-PreferenceFile $name "$script:preferenceRun/$name"
+        ConvertTo-Json -InputObject $entry | Set-Content -Encoding UTF8 "$script:preferenceRun/$name-manifest.json"
+        $check = Get-PreferenceFile $name "$script:preferenceRun/$name-verify-backup"
+        if ($entry.Exists -ne $check.Exists -or ($entry.Exists -and ($entry.Hash -ne $check.Hash -or $entry.Size -ne $check.Size))) {
+            throw "Preference snapshot changed during backup: $name"
+        }
+        $entries += $entry
+    }
+    ConvertTo-Json -InputObject $entries | Set-Content -Encoding UTF8 "$script:preferenceRun/manifest.json"
+    return ,$entries
+}
+
+function Restore-TargetPreferences($Entries) {
+    if ((Invoke-PreferenceCommand "shell am force-stop $package" "$script:preferenceRun/stop-restore") -ne 0) {
+        throw "Cannot stop target for preference restore; backup=$script:preferenceRun"
+    }
+    $errors = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($entry in $Entries) {
+        try {
+            $name = $entry.Name
+            if ($entry.Exists) {
+                if ((Get-FileHash -Algorithm SHA256 $entry.Path).Hash -ne $entry.Hash) { throw 'Host backup hash changed' }
+                $temp = "shared_prefs/.regression-$([Guid]::NewGuid().ToString('N')).tmp"
+                $command = "mkdir -p shared_prefs && cat > $temp && chmod 600 $temp && mv -f $temp shared_prefs/$name"
+                $code = Invoke-PreferenceCommand "shell -T run-as $package sh -c `"'$command'`"" "$script:preferenceRun/$name-restore" $entry.Path
+            } else {
+                $code = Invoke-PreferenceCommand "shell -T run-as $package rm -f shared_prefs/$name" "$script:preferenceRun/$name-restore"
+            }
+            if ($code -ne 0) { throw 'Restore command failed' }
+            $check = Get-PreferenceFile $name "$script:preferenceRun/$name-restored"
+            if ($entry.Exists -ne $check.Exists -or ($entry.Exists -and ($entry.Hash -ne $check.Hash -or $entry.Size -ne $check.Size))) {
+                throw 'Restored bytes/existence do not match snapshot'
+            }
+            "restored=$name exists=$($entry.Exists) size=$($entry.Size) sha256=$($entry.Hash)" |
+                Add-Content -Encoding UTF8 "$script:preferenceRun/restore.log"
+        } catch { $errors.Add("$($entry.Name): $_") }
+    }
+    if ($errors.Count) { throw "Preference restore failed; backup=$script:preferenceRun; $($errors -join '; ')" }
 }
 
 function Invoke-BoundedDiagnostic([string]$Arguments, [string]$LogPath) {
@@ -250,16 +352,26 @@ try {
     try {
         & $adb -s $Serial shell appops set $package MANAGE_EXTERNAL_STORAGE allow
         Check
-        & $adb -s $Serial shell am force-stop $package
-        Check
+        $preferenceSnapshot = Save-TargetPreferences
         Invoke-MergeInstrumentation
     } finally {
-        & $adb -s $Serial shell appops set $package MANAGE_EXTERNAL_STORAGE $mode
+        try {
+            if ($null -ne $preferenceSnapshot) { Restore-TargetPreferences $preferenceSnapshot }
+        } catch { $cleanupErrors.Add([string]$_) }
+        try {
+            & $adb -s $Serial shell appops set $package MANAGE_EXTERNAL_STORAGE $mode
+            Check
+        } catch { $cleanupErrors.Add("Appops restore: $_") }
     }
 } finally {
-    if ($testAttempted) { & $adb -s $Serial uninstall dev.antisplit.regression }
-    if ($fixtureInstalled) {
-        & $adb -s $Serial uninstall $fixturePackage 2>&1 | Tee-Object "$dir/fixture-cleanup.log"
-    }
+    $originalError = $_
+    try { if ($testAttempted) { & $adb -s $Serial uninstall dev.antisplit.regression; Check } }
+    catch { $cleanupErrors.Add("Instrumentation uninstall: $_") }
+    try { if ($fixtureInstalled) { & $adb -s $Serial uninstall $fixturePackage 2>&1 | Tee-Object "$dir/fixture-cleanup.log"; Check } }
+    catch { $cleanupErrors.Add("Fixture uninstall: $_") }
     Pop-Location
+    if ($cleanupErrors.Count) {
+        $cleanupErrors | Out-File -Encoding UTF8 "$dir/cleanup-errors.log"
+        throw "Cleanup failed: $($cleanupErrors -join '; '); original error=$originalError"
+    }
 }
