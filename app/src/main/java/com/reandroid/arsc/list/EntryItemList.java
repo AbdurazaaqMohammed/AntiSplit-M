@@ -18,6 +18,7 @@ package com.reandroid.arsc.list;
 import com.reandroid.arsc.chunk.PackageBlock;
 import com.reandroid.arsc.chunk.TypeBlock;
 import com.reandroid.arsc.header.TypeHeader;
+import com.reandroid.arsc.item.AlignItem;
 import com.reandroid.arsc.item.IntegerReference;
 import com.reandroid.arsc.item.OffsetItem;
 import com.reandroid.arsc.pool.SpecStringPool;
@@ -36,6 +37,7 @@ import com.reandroid.utils.function.Predicate;
 public class EntryItemList extends OffsetBlockList<Entry> implements JSONConvert<JSONArray> {
 
     private final TypeHeader header;
+    private final AlignItem offsetPadding = new AlignItem(true);
 
     public EntryItemList(TypeHeader header, EntryItemOffsetList offsetList) {
         super(header.getEntriesStart(), offsetList, Entry.CREATOR);
@@ -168,6 +170,23 @@ public class EntryItemList extends OffsetBlockList<Entry> implements JSONConvert
     void onOffsetTypeChanged(int offsetType) {
         if (getOffsetReferenceList().setOffsetType(offsetType, this)) {
             buildOffsetList();
+        }
+    }
+
+    public AlignItem getOffsetPadding() {
+        return offsetPadding;
+    }
+
+    @Override
+    public int buildOffsetList() {
+        // Pad the offset array, not the end of the chunk. Padding is not an entry.
+        offsetPadding.setSize(header.isOffset16() && (size() & 1) != 0 ? 2 : 0);
+        try {
+            return super.buildOffsetList();
+        } catch (OffsetItem.CompactOffsetOverflow overflow) {
+            // The header listener rebuilds the offsets with the new width.
+            setOffsetType(TypeHeader.OFFSET_32);
+            return countBytes();
         }
     }
 

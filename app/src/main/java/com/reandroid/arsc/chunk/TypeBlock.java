@@ -48,13 +48,14 @@ public class TypeBlock extends Chunk<TypeHeader>
 
 
     public TypeBlock() {
-        super(new TypeHeader(), 2);
+        super(new TypeHeader(), 3);
         TypeHeader header = getHeaderBlock();
 
         EntryItemOffsetList entryOffsets = new EntryItemOffsetList(header.getCountItem());
         this.mEntryArray = new EntryItemList(header, entryOffsets);
 
         addChild(entryOffsets);
+        addChild(mEntryArray.getOffsetPadding());
         addChild(mEntryArray);
     }
 

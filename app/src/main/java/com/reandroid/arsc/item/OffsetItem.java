@@ -154,6 +154,13 @@ public abstract class OffsetItem extends BlockItem implements DirectStreamReader
         return builder.toString();
     }
 
+    /** A merged type can outgrow its original four-byte-unit offsets. */
+    public static final class CompactOffsetOverflow extends ArithmeticException {
+        private CompactOffsetOverflow(int offset) {
+            super("Cannot encode compact entry offset: " + offset);
+        }
+    }
+
     static class Offset16 extends OffsetItem {
 
         public Offset16() {
@@ -176,6 +183,9 @@ public abstract class OffsetItem extends BlockItem implements DirectStreamReader
             if (offset == NO_ENTRY) {
                 offset = NO_ENTRY16;
             } else {
+                if (offset >= NO_ENTRY16 * 4) {
+                    throw new CompactOffsetOverflow(offset);
+                }
                 offset = offset / 4;
                 validateValueRange(offset);
             }
@@ -249,6 +259,10 @@ public abstract class OffsetItem extends BlockItem implements DirectStreamReader
 
         @Override
         protected void writeOffset(int offset) {
+            // Sparse offsets have no NO_ENTRY sentinel, so 0xffff is usable.
+            if (offset > 0xffff * 4) {
+                throw new CompactOffsetOverflow(offset);
+            }
             int value = offset / 4;
             validateValueRange(value);
             putShort(getBytesInternal(), 2, value);

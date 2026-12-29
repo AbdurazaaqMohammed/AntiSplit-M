@@ -102,26 +102,16 @@ public class EntryItemOffsetList extends OffsetReferenceList<OffsetItem> {
         return false;
     }
     private void changeFromSparse(EntryItemList entryItemList, Creator<? extends OffsetItem> creator) {
-        if (entryItemList.isEmpty()) {
-            this.setCreator(creator);
-        } else {
-            entryItemList.sort();
-            List<Integer> idList = listIds(entryItemList);
-            int size = idList.size();
-            int largest = idList.get(size - 1);
-            this.clear();
-            this.setCreator(creator);
-            int index = 0;
-            for (int i = 0; i < size; i++) {
-                int id = idList.get(i);
-                for (int j = index + 1; j < id; j++) {
-                    entryItemList.createAt(j);
-                }
-                index = id;
-            }
-            entryItemList.setSize(largest + 1);
-            this.setSize(entryItemList.size());
+        // Place entries by ID, not by their previous byte offsets. setElements
+        // fills gaps (including leading gaps) without repeatedly shifting entries.
+        Entry[] dense = new Entry[getHighestIdx() + 1];
+        for (int i = 0; i < entryItemList.size(); i++) {
+            dense[get(i).getIdx()] = entryItemList.get(i);
         }
+        clear();
+        setCreator(creator);
+        entryItemList.setElements(dense);
+        setSize(dense.length);
     }
     private void changeToSparse(EntryItemList entryItemList) {
         if (entryItemList.isEmpty()) {
