@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.text.Editable;
-import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -32,7 +31,6 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.io.BufferedReader;
-import java.io.File;
 import java.io.FileReader;
 import java.util.Arrays;
 import java.util.List;
@@ -276,16 +274,19 @@ public final class SettingsSheet {
         saveModeView.setText(saveModes[Math.min(settings.saveMode, saveModes.length - 1)], false);
         saveModeView.setAdapter(new ArrayAdapter<>(activity, R.layout.dropdownitem, saveModes));
         saveModeView.setOnItemClickListener((parent, view, position, id) -> {
+            if (position == AppSettings.SAVE_TO_FOLDER) {
+                showOutputFolderDialog(() -> saveModeView.setText(
+                        saveModes[Math.min(settings.saveMode, saveModes.length - 1)], false));
+                return;
+            }
             settings.saveMode = position;
             if (position != AppSettings.SAVE_ASK
                     && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
                 activity.checkStoragePerm(MainActivity.REQUEST_STORAGE_PERMISSION);
-            if (position == AppSettings.SAVE_TO_FOLDER)
-                showOutputFolderDialog();
         });
     }
 
-    private void showOutputFolderDialog() {
+    private void showOutputFolderDialog(Runnable refreshSaveMode) {
         TextInputLayout inputLayout = new TextInputLayout(activity);
         inputLayout.setHint(resources.getString(R.string.pick_folder));
         TextInputEditText folderInput = new TextInputEditText(inputLayout.getContext());
@@ -297,22 +298,33 @@ public final class SettingsSheet {
                 .setTitle(R.string.pick_folder)
                 .setView(inputLayout)
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                .setPositiveButton(android.R.string.ok, null)
+                .create();
+        dialog.setOnDismissListener(d -> refreshSaveMode.run());
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
                     CharSequence folderText = folderInput.getText();
-                    if (TextUtils.isEmpty(folderText)) {
-                        activity.reportError(resources.getString(R.string.no_filepath) + folderText);
+                    String folderPath = OutputFolder.parseAbsolutePath(
+                            folderText == null ? null : folderText.toString());
+                    if (folderPath == null) {
+                        inputLayout.setError(resources.getString(R.string.no_filepath));
                         return;
                     }
-                    String folderPath = folderText.toString().trim();
-                    File folder = new File(folderPath);
-                    if (folder.exists() || folder.mkdirs()) {
-                        settings.outputFolder = folderPath;
-                    } else {
-                        activity.reportError(resources.getString(R.string.no_filepath) + folderText);
-                        settings.saveMode = AppSettings.SAVE_ASK;
+                    inputLayout.setError(null);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                            && !FileUtils.hasStoragePermission(activity)) {
+                        activity.checkStoragePerm(MainActivity.REQUEST_STORAGE_PERMISSION);
+                        return;
                     }
-                })
-                .create();
+                    folderPath = OutputFolder.validateAndCreate(folderPath);
+                    if (folderPath == null) {
+                        inputLayout.setError(resources.getString(R.string.no_filepath));
+                        return;
+                    }
+                    settings.outputFolder = folderPath;
+                    settings.saveMode = AppSettings.SAVE_TO_FOLDER;
+                    dialog.dismiss();
+                }));
         DialogStyler.show(activity, dialog, false);
     }
 
