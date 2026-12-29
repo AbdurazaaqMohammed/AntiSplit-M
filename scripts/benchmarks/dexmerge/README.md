@@ -113,3 +113,42 @@ Candidate APK SHA-256:
 `868C610B3413740E8F2BBBF2DE4A96757A9684ADF7CD9E85866B28C92933E6A7`.
 D8 warned that the benchmark's HeaderInterceptor classpath definition was
 missing. Compilation and all device executions completed successfully.
+
+## Resource serialization
+
+```powershell
+& ./scripts/benchmarks/dexmerge/run.ps1 -Benchmark ResourceWriteBench -BaselineApk build/serialization-benchmark/baseline.apk
+```
+
+Save the baseline APK before rebuilding the candidate. This workload generates
+a real resource table with 6,000 named string resources in default and French
+configurations. It times table refresh and file writing through `BlockInputSource`
+and `ApkFileWriter`, for STORED and DEFLATED output. Table creation, initial
+serialization, and validation are outside timing. Each process reuses its table;
+this is a warm-cache serializer test, not a resource-merge or complete-app test.
+
+After every round, it checks all resource-table bytes, ZIP metadata and CRCs.
+It reparses the table and checks every resource name, configuration, and value.
+Compressed bytes can change when write boundaries change; payload bytes must not.
+The normal app writes `resources.arsc` as STORED. The DEFLATED case also exercises
+the shared writer path used for other rebuilt entries.
+
+### Recorded serialization result
+
+On API 31 x86_64 `emulator-5554`, baseline revision `a0abcd6` and the buffered
+candidate produced these medians:
+
+| Pair | STORED baseline/candidate ms | DEFLATED baseline/candidate ms |
+| --- | ---: | ---: |
+| 1 | 26.039 / 24.739 | 110.006 / 46.071 |
+| 2 | 20.471 / 27.524 | 149.791 / 49.745 |
+
+All 56 rounds passed payload and parsed-resource checks. DEFLATED serialization
+was faster in both pairs. STORED results were mixed; no STORED speedup is
+established. These results do not establish an end-to-end merge speedup.
+STORED output remained 741,386 bytes. DEFLATED output changed from 133,923 to
+133,929 bytes; uncompressed table bytes stayed identical.
+
+Local logs: `build/dex-benchmark/163df903da2a45d9b3917e034e12b388/`.
+Candidate APK SHA-256:
+`AB72F4D7973DD9901B8BB96ABEC7453FCFFBFC7C799FCB9CFB2B14B024BF505E`.

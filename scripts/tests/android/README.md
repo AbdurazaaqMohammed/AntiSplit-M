@@ -97,3 +97,20 @@ The file writer rejects malformed direct conversions but can leave a partial
 destination on failure. It closes the output and removes its temporary file;
 it does not provide atomic output publication. ZIP64-sized native entries and
 custom transforming source wrappers retain the existing buffered path.
+
+### Serialization-buffer follow-up
+
+- `build/serialization-host-results.log`: 42 serialization cases passed with a
+  24 MiB heap, including 96 MiB synthetic entries, shared-output ownership,
+  failures and deflater disposal. Native conversion, archive writing, and
+  resource reading also passed. The serializer test uses host reflection and
+  requires `--add-opens java.base/java.io=ALL-UNNAMED` and
+  `--add-opens java.base/java.util.zip=ALL-UNNAMED` on recent JDKs.
+- `build/writer-regression/2eaf71a744cd4675bd04adbd0cf3d737/`: Android native
+  conversion and archive writer checks passed after the shared-writer change.
+- `build/merge-integration/device-test.log`: signed archive/file/content merges
+  passed. `build/serialization-output-check/verification.log` records successful
+  v1/v2/v3 verification. These outputs also passed `zipalign -c -P 16 4`.
+- `build/serialization-build.log` and `build/serialization-release-check.log`:
+  debug assembly, debug lint, and release assembly passed. Lint reported
+  0 errors and 491 warnings.

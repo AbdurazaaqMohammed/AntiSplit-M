@@ -53,32 +53,32 @@ class OutputSource {
     void writeBuffer(ZipOutput zipOutput) throws IOException {
         LocalFileHeader lfh = getLocalFileHeader();
         InputSource inputSource = getInputSource();
-        // ARSC / XML blocks serialize as a huge number of very small writes.
-        // Coalesce these before copying into the file writer or stream backend.
-        BufferedOutputStream rawStream = new BufferedOutputStream(
-                zipOutput.getOutputStream(), 64 * 1024);
-        CountingOutputStream<OutputStream> rawCounter = new CountingOutputStream<>(rawStream);
+        CountingOutputStream<OutputStream> rawCounter =
+                new CountingOutputStream<>(zipOutput.getOutputStream());
         CountingOutputStream<DeflaterOutputStream> deflateCounter = null;
         Deflater deflater = null;
 
-        if(inputSource.getMethod() != Archive.STORED){
-            deflater = new Deflater(getCompressionLevel(), true);
-            DeflaterOutputStream deflaterInputStream =
-                    new DeflaterOutputStream(rawCounter, deflater, true);
-            deflateCounter = new CountingOutputStream<>(deflaterInputStream, false);
-        }
         try {
-            if (deflateCounter != null) {
+            OutputStream entryStream = rawCounter;
+            if(inputSource.getMethod() != Archive.STORED){
+                deflater = new Deflater(getCompressionLevel(), true);
+                DeflaterOutputStream deflaterStream =
+                        new DeflaterOutputStream(rawCounter, deflater, true);
+                deflateCounter = new CountingOutputStream<>(deflaterStream, false);
                 rawCounter.disableCrc(true);
-                try (CountingOutputStream<DeflaterOutputStream> compressed = deflateCounter) {
-                    inputSource.write(compressed);
-                }
-            } else {
-                inputSource.write(rawCounter);
-                rawStream.flush();
+                entryStream = deflateCounter;
+            }
+            // Coalesce serializer writes before CRC accounting and compression.
+            // Do not close this chain: the destination belongs to the ZIP writer.
+            BufferedOutputStream serialized = new BufferedOutputStream(entryStream, 64 * 1024);
+            inputSource.write(serialized);
+            serialized.flush();
+            if (deflateCounter != null) {
+                deflateCounter.getOutputStream().finish();
+                rawCounter.flush();
             }
         } finally {
-            // A caller-supplied Deflater must also be released when close fails.
+            // Release native state on source, write, finish, and flush failures.
             if (deflater != null) deflater.end();
         }
 

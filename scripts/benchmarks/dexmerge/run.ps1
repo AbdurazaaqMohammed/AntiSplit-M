@@ -3,7 +3,7 @@ param(
     [string]$CandidateApk = 'app/build/outputs/apk/debug/app-debug.apk',
     [string]$Sdk = "$env:LOCALAPPDATA/Android/Sdk",
     [string]$Serial = 'emulator-5554',
-    [ValidateSet('DexMergeBench', 'NativeStoreBench')][string]$Benchmark = 'DexMergeBench',
+    [ValidateSet('DexMergeBench', 'NativeStoreBench', 'ResourceWriteBench')][string]$Benchmark = 'DexMergeBench',
     [int]$Warmups = 2,
     [int]$Trials = 5
 )
