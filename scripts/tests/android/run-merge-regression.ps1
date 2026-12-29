@@ -5,7 +5,7 @@ param(
     [switch]$SkipBuild,
     [switch]$FixtureSetupOnly,
     [ValidateRange(1, 86400)][int]$InstrumentationTimeoutSeconds = 300,
-    [ValidateSet('All', 'ErrorPresentation')][string]$TestMode = 'All'
+    [ValidateSet('All', 'ErrorPresentation', 'UriSave')][string]$TestMode = 'All'
 )
 
 # Run from Windows with a JDK on PATH. This installs the debug app and a test APK.
@@ -234,7 +234,7 @@ function Invoke-MergeInstrumentation {
         "instrumentation exit=$($client.ExitCode), outputDrained=$drained ; finished=$([DateTime]::UtcNow.ToString('o'))" |
             Add-Content -Encoding UTF8 "$dir/instrumentation-command.log"
         if ($client.ExitCode -ne 0 -or -not $drained) { throw "Instrumentation client failed or output did not drain. See $dir/instrumentation-command.log" }
-        $expectedMarker = if ($TestMode -eq 'ErrorPresentation') { '^PASS error presentation checks$' } else { '^PASS all merge/save integration checks$' }
+        $expectedMarker = if ($TestMode -eq 'ErrorPresentation') { '^PASS error presentation checks$' } elseif ($TestMode -eq 'UriSave') { '^PASS uri save checks$' } else { '^PASS all merge/save integration checks$' }
         if (-not (Select-String -Quiet -Path "$dir/device-test.log" -Pattern $expectedMarker)) {
             throw "Device regression failed. See $dir/device-test.log"
         }
@@ -330,7 +330,7 @@ try {
     @'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:label="Merge regression"><provider android:name="dev.antisplit.regression.MetadataFailureProvider" android:authorities="dev.antisplit.regression.metadata" android:exported="true" android:grantUriPermissions="true"/></application><instrumentation android:name="dev.antisplit.regression.MergeBatchTest" android:targetPackage="com.abdurazaaqmohammed.AntiSplit"/></manifest>
 '@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
-    javac -encoding UTF-8 --release 8 -Xlint:-options -cp $android -d "$dir/classes" scripts/tests/android/MergeBatchTest.java scripts/tests/android/MetadataFailureProvider.java scripts/tests/android/InstallLaunchTest.java scripts/tests/android/StorageSettingsTest.java scripts/tests/android/ExternalActionsTest.java scripts/tests/android/UpdateLifecycleTest.java scripts/tests/android/ErrorPresentationTest.java
+    javac -encoding UTF-8 --release 8 -Xlint:-options -cp $android -d "$dir/classes" scripts/tests/android/MergeBatchTest.java scripts/tests/android/MetadataFailureProvider.java scripts/tests/android/InstallLaunchTest.java scripts/tests/android/StorageSettingsTest.java scripts/tests/android/ExternalActionsTest.java scripts/tests/android/UpdateLifecycleTest.java scripts/tests/android/ErrorPresentationTest.java scripts/tests/android/UriSaveTest.java
     Check
     jar cf "$dir/test.jar" -C "$dir/classes" .
     Check

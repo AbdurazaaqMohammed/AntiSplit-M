@@ -90,11 +90,14 @@ final class SaveState {
             Operation operation, Uri destination) {
         Handler main = new Handler(Looper.getMainLooper());
         BackgroundTask.submit(() -> {
-            try (java.io.OutputStream output = applicationContext.getContentResolver()
+            // Opening a destination in "wt" mode can replace an existing document.
+            // Acquire the source first, and keep it open until the destination closes.
+            try (java.io.InputStream input = FileUtils.getInputStream(operation.apk.file);
+                 java.io.OutputStream output = applicationContext.getContentResolver()
                     .openOutputStream(destination, "wt")) {
                 if (output == null)
                     throw new java.io.IOException("Unable to open " + destination);
-                FileUtils.copyFile(operation.apk.file, output);
+                FileUtils.copyFile(input, output);
             }
             String name = UriNames.displayName(applicationContext, destination);
             main.post(() -> complete(state, operation, name, null, null, false));

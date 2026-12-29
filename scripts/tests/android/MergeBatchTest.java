@@ -1352,13 +1352,19 @@ public final class MergeBatchTest extends Instrumentation {
         String[] keys = {"saveMode", "outputFolder", "signApk", "suffix", "selectSplitsForDevice"};
         int code = Activity.RESULT_CANCELED;
         try {
-            if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode))
+            if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode) && !"UriSave".equals(testMode))
                 throw new IllegalArgumentException("Unknown testMode: " + testMode);
             Intent launch = new Intent().setClassName(getTargetContext().getPackageName(),
                     "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = startActivitySync(launch);
             waitForIdleSync();
+            if ("UriSave".equals(testMode)) {
+                UriSaveTest.run(this, activity);
+                result.putString("stream", "PASS uri save checks\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             if ("ErrorPresentation".equals(testMode)) {
                 ErrorPresentationTest.run(this, activity);
                 result.putString("stream", "PASS error presentation checks\n");
@@ -1467,6 +1473,8 @@ public final class MergeBatchTest extends Instrumentation {
             });
             report("PASS retained update permission request and deterministic completion lifecycle");
             ErrorPresentationTest.run(this, activity);
+            UriSaveTest.run(this, activity);
+            report("PASS uri save checks");
             report("PASS cleared queued error presentations suppressed; issue launch fallback handled once");
             report("OUTPUT_DIRECTORY=" + output.getPath());
             result.putString("stream", "PASS all merge/save integration checks\n");

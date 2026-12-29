@@ -575,3 +575,38 @@ The preceding full run reached the 300-second deadline before these checks ran.
 Its logs are under `build/session-reliability/error-presentation-timeout/`.
 It is not counted as a passing full run. The focused run verifies presentation
 invalidation and issue-launch fallback only.
+
+## Save-path host checks
+
+`build/session-reliability/save-path-host/FileNamesTest.log` records 7,502
+filename checks passing. `OutputFolderTest.log` in the same folder records
+absolute-path parsing and existing, missing, and blocked destination checks.
+Both programs ran with a 24 MiB heap. These host checks do not establish
+third-party document-provider behavior.
+
+## Source-first document saves
+
+URI saves open the cached source before opening a destination in truncating mode.
+This prevents an unavailable source from damaging an existing destination before
+copying begins. The source stays open until the destination closes. Success is
+recorded only after both streams close.
+
+This is not a transactional document-provider write. A later write or close
+failure can leave changed destination bytes. Keep the original source available
+for another save attempt.
+
+Run the focused checks with:
+
+```powershell
+& ./scripts/tests/android/run-merge-regression.ps1 -SkipBuild -TestMode UriSave
+```
+
+- `build/session-reliability/uri-save-build.log`: debug and release assembly
+  and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/uri-save-fixed-focused.log`: missing-source,
+  readable-source, and destination-close-failure checks passed on API 31
+  `emulator-5554`. Preferences were restored exactly and test packages removed.
+
+The first readable-source control exposed a fake-provider stream error. Its
+diagnostic is in `build/session-reliability/uri-save-byte-diagnosis.log`. The
+corrected fixture uses the framework's whole-file stream for `UNKNOWN_LENGTH`.
