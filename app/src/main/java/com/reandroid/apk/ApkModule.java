@@ -1481,33 +1481,52 @@ public class ApkModule implements ApkFile, Closeable {
     }
     public static ApkModule loadApkFile(File apkFile, String moduleName) throws IOException {
         ArchiveFile archive = new ArchiveFile(apkFile);
-        ApkModule apkModule = new ApkModule(moduleName, archive.createZipEntryMap());
-        apkModule.setApkSignatureBlock(archive.getApkSignatureBlock());
-        apkModule.setCloseable(archive);
-        return apkModule;
+        try {
+            ApkModule apkModule = new ApkModule(moduleName, archive.createZipEntryMap());
+            apkModule.setApkSignatureBlock(archive.getApkSignatureBlock());
+            apkModule.setCloseable(archive);
+            return apkModule;
+        } catch (RuntimeException | Error failure) {
+            closeFailedLoad(archive, failure);
+            throw failure;
+        }
     }
     public static ApkModule loadApkFile(File apkFile, File ... externalFrameworks) throws IOException {
         return loadApkFile(null, apkFile, externalFrameworks);
     }
     public static ApkModule loadApkFile(APKLogger logger, File apkFile, File ... externalFrameworks) throws IOException {
         ArchiveFile archive = new ArchiveFile(apkFile);
-        ApkModule apkModule = new ApkModule(ApkUtil.DEF_MODULE_NAME, archive.createZipEntryMap());
-        apkModule.setAPKLogger(logger);
-        apkModule.setApkSignatureBlock(archive.getApkSignatureBlock());
-        apkModule.setCloseable(archive);
-        if (externalFrameworks == null || externalFrameworks.length == 0) {
+        try {
+            ApkModule apkModule = new ApkModule(ApkUtil.DEF_MODULE_NAME, archive.createZipEntryMap());
+            apkModule.setAPKLogger(logger);
+            apkModule.setApkSignatureBlock(archive.getApkSignatureBlock());
+            apkModule.setCloseable(archive);
+            if (externalFrameworks == null || externalFrameworks.length == 0) {
+                return apkModule;
+            }
+            for (File frameworkFile : externalFrameworks) {
+                if (frameworkFile == null) {
+                    continue;
+                }
+                if (apkFile.equals(frameworkFile)) {
+                    throw new IOException("External framework should be different: " + apkFile);
+                }
+                apkModule.addExternalFramework(frameworkFile);
+            }
             return apkModule;
+        } catch (IOException | RuntimeException | Error failure) {
+            closeFailedLoad(archive, failure);
+            throw failure;
         }
-        for (File frameworkFile : externalFrameworks) {
-            if (frameworkFile == null) {
-                continue;
+    }
+    private static void closeFailedLoad(ArchiveFile archive, Throwable failure) {
+        try {
+            archive.close();
+        } catch (IOException | RuntimeException | Error closeFailure) {
+            if (closeFailure != failure) {
+                failure.addSuppressed(closeFailure);
             }
-            if (apkFile.equals(frameworkFile)) {
-                throw new IOException("External framework should be different: " + apkFile);
-            }
-            apkModule.addExternalFramework(frameworkFile);
         }
-        return apkModule;
     }
     public static ApkModule readApkBytes(byte[] bytes) throws IOException {
         ArchiveBytes archiveBytes = new ArchiveBytes(bytes);

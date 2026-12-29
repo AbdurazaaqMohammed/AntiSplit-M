@@ -5,6 +5,7 @@ import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 
+import java.io.Closeable;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -17,10 +18,15 @@ final class ArchiveInput {
     private ArchiveInput() {}
 
     static SplitArchive open(Context context, Uri uri) throws IOException {
+        SplitArchive archive = null;
         try (AssetFileDescriptor asset = context.getContentResolver().openAssetFileDescriptor(uri, "r")) {
             if (asset == null) throw new FileNotFoundException("Unable to open archive");
-            return open(asset, context.getCacheDir());
+            archive = open(asset, context.getCacheDir());
+        } catch (IOException | RuntimeException | Error failure) {
+            closeAfterFailure(archive, failure);
+            throw failure;
         }
+        return archive;
     }
 
     static SplitArchive open(AssetFileDescriptor asset, File cache) throws IOException {
@@ -59,8 +65,17 @@ final class ArchiveInput {
         try {
             return new SplitArchive(new File("/proc/self/fd/" + pinned.getFd()), pinned);
         } catch (IOException | RuntimeException | Error failure) {
-            pinned.close();
+            closeAfterFailure(pinned, failure);
             throw failure;
+        }
+    }
+
+    private static void closeAfterFailure(Closeable resource, Throwable failure) {
+        if (resource == null) return;
+        try {
+            resource.close();
+        } catch (IOException | RuntimeException | Error cleanup) {
+            if (cleanup != failure) failure.addSuppressed(cleanup);
         }
     }
 }

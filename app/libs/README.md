@@ -60,6 +60,8 @@ range. Existing app ZIP writer changes remain in place.
   if it has no launcher activity or resource table. The app Merger validates
   that there is exactly one non-split base before it calls the bundle merger.
   ApkModule.isBaseModule is unchanged for other callers.
+- ApkModule.loadApkFile closes its archive if module or external-framework
+  setup fails. Cleanup failures do not replace the original error.
 
 ## APKEditor comparison
 
