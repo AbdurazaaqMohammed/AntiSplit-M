@@ -845,6 +845,73 @@ public final class MergeBatchTest extends Instrumentation {
         }
     }
 
+    private void automaticFeatureSelection() throws Exception {
+        File archive = new File(output.getParentFile(), "Feature.apks");
+        try (InputStream in = getContext().getAssets().open("Feature.apks");
+             FileOutputStream out = new FileOutputStream(archive)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+        }
+        Object[] previous = new Object[2];
+        mainChecked(() -> {
+            Object settings = field(activity, "settings");
+            previous[0] = field(settings, "selectSplitsForDevice");
+            previous[1] = field(settings, "showDialog");
+        });
+        List<String> before = Arrays.asList(output.list());
+        try {
+            mainChecked(() -> {
+                Object selection = invoke(field(activity, "deviceSpecs"), "selectionFor",
+                        new Class<?>[]{List.class}, Arrays.asList("base.apk", "config.en.apk", "split_feature_camera.apk"));
+                if (!(Boolean) invoke(selection, "includes", new Class<?>[]{String.class}, "split_feature_camera.apk"))
+                    throw new AssertionError("Device preset excluded an unrecognized feature split");
+                Object settings = field(activity, "settings");
+                set(settings, "selectSplitsForDevice", true);
+                set(settings, "showDialog", false);
+                invoke(field(activity, "merger"), "mergeArchive", new Class<?>[]{Uri.class, List.class},
+                        Uri.fromFile(archive), null);
+            });
+            awaitMerge();
+            fileCount(output, 12);
+            checkStatus("apk_saved");
+            File added = null;
+            for (File file : output.listFiles()) if (!before.contains(file.getName())) {
+                if (added != null) throw new AssertionError("Feature merge saved twice");
+                added = file;
+            }
+            if (added == null) throw new AssertionError("Feature merge produced no output");
+            android.content.pm.PackageManager manager = activity.getPackageManager();
+            android.content.pm.PackageInfo info = manager.getPackageArchiveInfo(added.getPath(), 0);
+            if (info == null || info.applicationInfo == null) throw new AssertionError("Unreadable feature output");
+            info.applicationInfo.sourceDir = added.getPath();
+            info.applicationInfo.publicSourceDir = added.getPath();
+            android.content.res.Resources base = manager.getResourcesForApplication(info.applicationInfo);
+            for (String language : new String[]{"de", "en"}) {
+                android.content.res.Configuration config = new android.content.res.Configuration(base.getConfiguration());
+                config.setLocale(new java.util.Locale(language));
+                android.content.res.Resources resources = new android.content.res.Resources(
+                        base.getAssets(), base.getDisplayMetrics(), config);
+                if (!"camera-feature-retained".equals(resources.getString(0x7f010009))
+                        || !"feature_camera_marker".equals(resources.getResourceEntryName(0x7f010009)))
+                    throw new AssertionError("Automatic selection lost the feature resource");
+                for (int i = 0; i < 8; i++)
+                    if (!("shared-value-" + i % 2).equals(resources.getString(0x7f010000 + i)))
+                        throw new AssertionError("Feature merge changed a shared resource");
+                if (!(language.equals("en") ? "en-marker" : "default-marker")
+                        .equals(resources.getString(0x7f010008)))
+                    throw new AssertionError("Feature merge changed the base locale marker");
+            }
+            report("PASS automatic device selection: feature resource retained; base/shared resources unchanged");
+        } finally {
+            mainChecked(() -> {
+                Object settings = field(activity, "settings");
+                set(settings, "selectSplitsForDevice", previous[0]);
+                set(settings, "showDialog", previous[1]);
+            });
+        }
+    }
+
     private void lifecycleSaves(File source) throws Exception {
         File directory = new File(output.getParentFile(), "lifecycle");
         if (!directory.mkdir()) throw new AssertionError("Cannot create lifecycle folder");
@@ -1139,6 +1206,7 @@ public final class MergeBatchTest extends Instrumentation {
                     throw new AssertionError("Installed merge exposed source URIs");
             });
             report("PASS installed split app: one valid output; resources/native marker retained; source URIs empty");
+            automaticFeatureSelection();
             lifecycleSaves(archiveOutput);
             retainedCleanup(archiveOutput);
             warningInterruption();

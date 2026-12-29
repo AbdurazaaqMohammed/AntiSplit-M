@@ -312,3 +312,27 @@ outcomes through a context wrapper. They do not open the real installer.
 
 The installed debug APK matched the candidate SHA-256 hash. The storage app-op
 was restored to `default`. Both temporary test packages were absent after the run.
+
+## Conservative device presets
+
+Device presets keep unrecognized split names. They filter only whole recognized
+configuration qualifiers after standard base, config, or split prefixes. Feature
+names that contain language, density, or ABI words are not configuration evidence.
+Per-feature configuration names that do not match these forms remain included.
+This favors complete output over smaller output when a filename is ambiguous.
+
+`DeviceSelectionTest` checks unknown names, feature names, recognized qualifiers,
+archive order, fallbacks, and a single traversal of 2,048 names. The integration
+runner also generates a separate feature archive with a unique resource marker.
+
+- `build/session-reliability/feature-build.log`: debug and release assembly and
+  debug lint passed. Lint reported 0 errors and 491 warnings.
+- `build/session-reliability/feature-host/java.log` and
+  `feature-device/test.log`: selection checks passed on the host and Android.
+- `build/session-reliability/feature-fixture-fixed-merge.log`: all integration
+  checks passed on API 31 `emulator-5554`. Android resolved the feature marker
+  after automatic selection and merging.
+
+The first feature fixture had an empty resource name. Resource dumps identified
+the fixture error. The corrected fixture sets the value before the entry name.
+Diagnosis artifacts are under `build/session-reliability/feature-diagnosis/`.

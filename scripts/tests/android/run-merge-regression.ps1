@@ -58,6 +58,18 @@ try {
     } finally { $zip.Dispose() }
     Compress-Archive -Force -Path "$dir/modules/base.apk", "$dir/modules/config.en.apk" -DestinationPath "$dir/Sample.zip"
     Move-Item -Force "$dir/Sample.zip" "$dir/assets/Sample.apks"
+    # Keep the feature fixture separate from the baseline archive and installed splits.
+    @'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression.sample" android:versionCode="1" android:versionName="1.0" split="feature_camera"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:hasCode="false"/></manifest>
+'@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
+    & "$bt/aapt.exe" package -f -M "$dir/AndroidManifest.xml" -I $android -F "$dir/modules/split_feature_camera.apk"
+    Check
+    & java -cp "$dir/fixture-classes;$appClasses;$hostAndroid" ResourceFixture "$dir/resources.arsc" feature
+    Check
+    Push-Location $dir
+    try { & "$bt/aapt.exe" add "$dir/modules/split_feature_camera.apk" resources.arsc; Check } finally { Pop-Location }
+    Compress-Archive -Force -Path "$dir/modules/base.apk", "$dir/modules/config.en.apk", "$dir/modules/split_feature_camera.apk" -DestinationPath "$dir/Feature.zip"
+    Move-Item -Force "$dir/Feature.zip" "$dir/assets/Feature.apks"
     # Sign only local fixtures. No fixture component executes code or loads its marker library.
     "Fixture setup on $Serial ($fixturePackage)" | Out-File "$dir/fixture-setup.log"
     foreach ($name in @('base', 'config.en')) {

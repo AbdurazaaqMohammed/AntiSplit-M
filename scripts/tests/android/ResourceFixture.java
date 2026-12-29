@@ -10,6 +10,17 @@ public final class ResourceFixture {
     public static void main(String[] args) throws Exception {
         TableBlock table = new TableBlock();
         PackageBlock pkg = table.newPackage(127, "dev.antisplit.regression.sample");
+        if (args[1].equals("feature")) {
+            // Use the shared string type and an unused entry. Set the value before
+            // its name: creating the value initializes the entry's name reference.
+            pkg.getOrCreateSpecTypePair(1, "string");
+            Entry marker = pkg.getOrCreateTypeBlock((byte) 1, "").getOrCreateEntry(9);
+            marker.setValueAsString("camera-feature-retained");
+            marker.setName("feature_camera_marker");
+            table.refresh();
+            table.writeBytes(new File(args[0]));
+            return;
+        }
         pkg.getOrCreateSpecTypePair(1, "string");
         String[] configurations = args[1].equals("base") ? new String[]{"", "en"} : new String[]{"fr"};
         for (String config : configurations) {

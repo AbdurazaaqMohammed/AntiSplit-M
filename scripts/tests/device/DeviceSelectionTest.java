@@ -1,6 +1,7 @@
 package com.abdurazaaqmohammed.utils;
 
 import java.util.AbstractList;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -31,6 +32,32 @@ public final class DeviceSelectionTest {
         check(matches.language("config.en-rGB.apk") && !matches.language("en/config.xxhdpi.apk"), "language");
         check(matches.density("base-hdpi.apk") && !matches.density("en/config.xxhdpi.apk"), "density");
         System.out.println("PASS exact ABI, density, locale and nested paths");
+
+        List<String> features = Arrays.asList("split_feature_camera.apk", "config.unknown.apk",
+                "split_feature_x86.apk", "split_feature_en.apk", "split_feature_hdpi.apk",
+                "config.camera_x86.apk", "config.camera-en.apk", "config.camera-hdpi.apk",
+                "config.zz.apk", "config.xyz.apk", "split.camera.apk");
+        List<String> mixed = new ArrayList<>(splits);
+        mixed.addAll(features);
+        mixed.addAll(Arrays.asList("split_config.fr.apk", "split.config.x86.apk",
+                "base.config.xxhdpi.apk", "split_config.en.apk", "split.config.x86_64.apk"));
+        for (int pass = 0; pass < 2; pass++) {
+            matches = new DeviceSpecsUtil.Selection(mixed, "x86_64", "hdpi", "en");
+            for (String feature : features) {
+                check(matches.includes(feature), "dropped unknown/feature: " + feature);
+                check(!matches.architecture(feature) && !matches.density(feature)
+                        && !matches.language(feature), "feature classified as config: " + feature);
+            }
+            check(!DeviceSpecsUtil.isBaseApk("split_feature_camera.apk"), "feature became base");
+            check(!DeviceSpecsUtil.isBaseApk("config.unknown.apk"), "unknown config became base");
+            check(!matches.includes("split_config.fr.apk"), "wrong split locale");
+            check(!matches.includes("split.config.x86.apk"), "wrong split ABI");
+            check(!matches.includes("base.config.xxhdpi.apk"), "wrong base density");
+            check(matches.language("split_config.en.apk"), "split config locale");
+            check(matches.architecture("split.config.x86_64.apk"), "split config ABI");
+            Collections.reverse(mixed);
+        }
+        System.out.println("PASS unknown and feature splits retained; whole qualifiers filtered in both orders");
 
         for (int pass = 0; pass < 2; pass++) {
             Collections.reverse(splits);

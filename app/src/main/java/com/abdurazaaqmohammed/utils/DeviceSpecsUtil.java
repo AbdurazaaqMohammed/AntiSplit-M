@@ -11,6 +11,7 @@ import com.reandroid.apk.APKLogger;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +38,10 @@ public class DeviceSpecsUtil {
         for (int i = 0; i < KNOWN_ABIS.length; i++)
             COMPACT_ABIS[i] = compactAbi(KNOWN_ABIS[i]);
     }
-    private static final Pattern SEPARATORS = Pattern.compile("[._\\-+]");
+    private static final Set<String> ISO_LANGUAGES =
+            new HashSet<>(Arrays.asList(Locale.getISOLanguages()));
+    private static final Pattern CONFIG_PREFIX = Pattern.compile(
+            "^(?:base[._-](?:config[._-])?|config[._-]|split[._-](?:config[._-])?)");
 
     private SplitArchive cachedArchive;
     private Uri cachedArchiveUri;
@@ -76,6 +80,7 @@ public class DeviceSpecsUtil {
     /** Compute once on the worker. Both the picker and automatic merge use these matches. */
     public static final class Selection {
         private final Set<String> bases = new HashSet<>();
+        private final Set<String> required = new HashSet<>();
         private final Set<String> architectures = new HashSet<>();
         private final Set<String> densities = new HashSet<>();
         private final Set<String> languages = new HashSet<>();
@@ -88,27 +93,30 @@ public class DeviceSpecsUtil {
             List<String> fallbackDensities = new ArrayList<>();
             for (String split : splits) {
                 if (isBaseApk(split)) bases.add(split);
-                String splitAbi = extractAbi(split);
+                String qualifier = configurationQualifier(split);
+                String splitAbi = null;
+                for (int i = 0; qualifier != null && i < KNOWN_ABIS.length; i++) {
+                    if (compactAbi(qualifier).equals(COMPACT_ABIS[i])) {
+                        splitAbi = KNOWN_ABIS[i];
+                        break;
+                    }
+                }
                 if (splitAbi != null) {
                     allAbis.add(split);
                     if (compactAbi(splitAbi).equals(deviceAbi)) architectures.add(split);
                     continue;
                 }
-                boolean matchesLanguage = false;
-                int rank = -1;
-                for (String token : SEPARATORS.split(leaf(split).toLowerCase(Locale.ROOT))) {
-                    if (token.isEmpty()) continue;
-                    if (token.equals(language)) matchesLanguage = true;
-                    if (token.equals(density)) densities.add(split);
-                    rank = Math.max(rank, densityRank(token));
-                }
+                int rank = qualifier == null ? -1 : densityRank(qualifier);
+                String splitLanguage = configurationLanguage(qualifier);
+                if (rank < 0 && splitLanguage == null) required.add(split);
+                if (qualifier != null && qualifier.equals(density)) densities.add(split);
                 if (rank >= 0 && rank >= bestRank) {
                     // Keep every module at the fallback density, regardless of ZIP order.
                     if (rank > bestRank) fallbackDensities.clear();
                     bestRank = rank;
                     fallbackDensities.add(split);
                 }
-                if (rank < 0 && matchesLanguage) languages.add(split);
+                if (rank < 0 && language.equals(splitLanguage)) languages.add(split);
             }
             // Never drop every native library or every density when no exact match exists.
             abiFallback = architectures.isEmpty() && !allAbis.isEmpty();
@@ -117,12 +125,33 @@ public class DeviceSpecsUtil {
         }
 
         public boolean includes(String split) {
-            return bases.contains(split) || architecture(split) || density(split) || language(split);
+            return bases.contains(split) || required.contains(split)
+                    || architecture(split) || density(split) || language(split);
         }
 
         public boolean architecture(String split) { return architectures.contains(split); }
         public boolean density(String split) { return densities.contains(split); }
         public boolean language(String split) { return languages.contains(split); }
+    }
+
+    private static String configurationQualifier(String split) {
+        String name = leaf(split).toLowerCase(Locale.ROOT);
+        if (name.endsWith(".apk")) name = name.substring(0, name.length() - 4);
+        java.util.regex.Matcher prefix = CONFIG_PREFIX.matcher(name);
+        return prefix.find() ? name.substring(prefix.end()) : null;
+    }
+
+    private static String configurationLanguage(String qualifier) {
+        if (qualifier == null) return null;
+        String language;
+        if (qualifier.matches("b\\+[a-z]{2,3}(?:\\+[a-z]{4})?(?:\\+(?:[a-z]{2}|[0-9]{3}))?")) {
+            language = qualifier.split("\\+")[1];
+        } else if (qualifier.matches("[a-z]{2,3}(?:[-_]r(?:[a-z]{2}|[0-9]{3}))?")) {
+            language = qualifier.split("[-_]")[0];
+        } else {
+            return null;
+        }
+        return ISO_LANGUAGES.contains(language) ? language : null;
     }
 
     /** Returns the best architecture split to keep when all were deselected. */
