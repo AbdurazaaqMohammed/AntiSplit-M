@@ -715,3 +715,43 @@ validation. The unchanged-build failure is recorded in
 
 Preference bytes and backup-file absence were restored exactly. Storage access
 returned to `default`, and temporary test packages were removed.
+
+## External-storage document paths
+
+External-storage document IDs separate the volume and relative path at the first
+colon. Colons inside folder names remain part of the path. Missing volume or
+path components are rejected instead of selecting a different folder.
+
+The document-path fixture creates its own sibling folders named `Trips` and
+`Trips:2026`. It checks URI resolution and the preferred output directory, plus
+ordinary and malformed document-ID controls. It removes only files and folders
+created for that run. It does not open the source through a provider.
+
+On the tested API 31 shared-storage filesystem, regular-file creation below a
+colon-named folder fails with `EPERM`, including through adb shell. The colon
+case therefore uses a directory-only synthetic source path. It establishes
+parser and parent-directory behavior, not selectable colon-path archive support.
+The ordinary-path control uses a regular file.
+
+- `build/session-reliability/document-path-build.log`: debug and release assembly
+  and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/document-path-fixed-device.log`: focused parser and
+  preferred-directory checks passed on API 31 `emulator-5554`. Preferences were
+  restored exactly; temporary test packages were removed.
+
+## Bounded channel reads
+
+`FileChannelFeedTest` uses a fake file channel and a recording byte sink. A
+channel that returns zero repeatedly fails after eight reads. Positive progress
+resets the counter. Partial reads, premature EOF, and empty or invalid ranges
+retain their existing behavior. No signing operation runs in these tests.
+
+The baseline watchdog failure and repaired checks are under
+`build/session-reliability/channel-feed/`. The final built-class checks passed
+with a 24 MiB heap; see `final/test.log`. Debug and release assembly and lint
+passed in `build/session-reliability/path-channel-build.log`.
+
+This conditional I/O defect is not an established cause of the latest merge
+smoke timeout. That run and its diagnostic rerun did not pass. The captured
+worker stack was inside a signing call, with no active save or queued save.
+Evidence remains under `build/session-reliability/low-hex-smoke-timeout/`.

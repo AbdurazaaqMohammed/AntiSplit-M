@@ -99,6 +99,7 @@ public class FileChannelDataSource implements DataSource {
 
         long chunkOffsetInFile = mOffset + offset;
         long remaining = size;
+        int consecutiveZeroReads = 0;
         ByteBuffer buf = ByteBuffer.allocateDirect((int) Math.min(remaining, MAX_READ_CHUNK_SIZE));
 
         while (remaining > 0) {
@@ -112,6 +113,13 @@ public class FileChannelDataSource implements DataSource {
                     if (read < 0) {
                         throw new RuntimeException("Unexpected EOF encountered");
                     }
+                    if (read == 0) {
+                        if (++consecutiveZeroReads >= 8) {
+                            throw new IOException("File channel made no progress after 8 reads");
+                        }
+                        continue;
+                    }
+                    consecutiveZeroReads = 0;
                     chunkRemaining -= read;
                 }
             }
