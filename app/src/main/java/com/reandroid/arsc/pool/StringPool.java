@@ -256,7 +256,6 @@ public abstract class StringPool<T extends StringItem> extends Chunk<StringPoolH
         return CollectionUtil.getFirst(getAll(str));
     }
     public T getOrCreate(String str) {
-        ensureStringLinkUnlockedInternal();
         T item = get(str, stringItem -> stringItem.equalsValue(str));
         if (item == null) {
             item = createNewString(str);
@@ -373,9 +372,8 @@ public abstract class StringPool<T extends StringItem> extends Chunk<StringPoolH
         boolean plainResource = (this instanceof TableStringPool || this instanceof SpecStringPool)
                 && !item.hasStyle() && !item.isNull() && item.get() != null;
         return poolMap.containsValue(item.getXml(),
-                stringItem -> stringItem.compareTo(item) == 0
-                        || (plainResource && !stringItem.hasStyle() && !stringItem.isNull()
-                        && stringItem.get() != null && item.get().equals(stringItem.get())));
+                stringItem -> (plainResource && !stringItem.hasStyle() && !stringItem.isNull()
+                        && item.get().equals(stringItem.get())) || stringItem.compareTo(item) == 0);
     }
     public void merge(StringPool<T> stringPool) {
         if (stringPool == null || stringPool == this || stringPool.isEmpty()) {

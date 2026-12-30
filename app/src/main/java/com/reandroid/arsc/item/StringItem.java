@@ -30,11 +30,11 @@ import com.reandroid.utils.collection.ComputeIterator;
 import com.reandroid.xml.StyleDocument;
 import org.xmlpull.v1.XmlSerializer;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import com.reandroid.utils.function.Predicate;
@@ -242,17 +242,18 @@ public class StringItem extends StringBlock implements JSONConvert<JSONObject>, 
         if (reader.available() < 4) {
             return reader.available();
         }
-        byte[] bytes = new byte[4];
-        reader.readFully(bytes);
-        reader.offset(-4);
-        int[] lengthResult;
-        if (isUtf8()) {
-            lengthResult = decodeUtf8StringByteLength(bytes);
-        } else {
-            lengthResult = decodeUtf16StringByteLength(bytes);
+        byte[] bytes = reader.getBuffer();
+        if (bytes == null) {
+            throw new IOException("Stream is closed");
         }
-        int add = isUtf8() ? 1:2;
-        return lengthResult[0] + lengthResult[1] + add;
+        int start = reader.getActualPosition();
+        boolean utf8 = isUtf8();
+        int prefix = prefixSize(bytes, start, utf8);
+        long size = prefix + payloadSize(bytes, start, prefix, utf8) + (utf8 ? 1 : 2);
+        if (size > reader.available()) {
+            throw new EOFException("String exceeds reader bounds: " + size);
+        }
+        return (int) size;
     }
     @Override
     protected String decodeString(byte[] bytes) {
@@ -273,27 +274,22 @@ public class StringItem extends StringBlock implements JSONConvert<JSONObject>, 
             }
             return "";
         }
-        int[] offLen;
-        if (isUtf8) {
-            offLen = decodeUtf8StringByteLength(encodedBytes);
-        } else {
-            offLen = decodeUtf16StringByteLength(encodedBytes);
+        int offset = prefixSize(encodedBytes, 0, isUtf8);
+        int length = (int) payloadSize(encodedBytes, 0, offset, isUtf8);
+        if (!isUtf8) {
+            return new String(encodedBytes, offset, length, StandardCharsets.UTF_16LE);
         }
-        CharsetDecoder charsetDecoder;
-        if (isUtf8) {
-            charsetDecoder = StandardCharsets.UTF_8.newDecoder();
-        } else {
-            charsetDecoder = StandardCharsets.UTF_16LE.newDecoder();
-        }
-        try {
-            ByteBuffer buffer = ByteBuffer.wrap(encodedBytes, offLen[0], offLen[1]);
-            return charsetDecoder.decode(buffer).toString();
-        } catch (CharacterCodingException ex) {
-            if (isUtf8) {
-                return tryThreeByteDecoder(encodedBytes, offLen[0], offLen[1]);
+        for (int i = offset, end = offset + length; i < end; i++) {
+            if (encodedBytes[i] < 0) {
+                try {
+                    ByteBuffer buffer = ByteBuffer.wrap(encodedBytes, offset, length);
+                    return StandardCharsets.UTF_8.newDecoder().decode(buffer).toString();
+                } catch (CharacterCodingException ex) {
+                    return tryThreeByteDecoder(encodedBytes, offset, length);
+                }
             }
-            return new String(encodedBytes, offLen[0], offLen[1], StandardCharsets.UTF_16LE);
         }
+        return new String(encodedBytes, offset, length, StandardCharsets.UTF_8);
     }
     private String tryThreeByteDecoder(byte[] bytes, int offset, int length) {
         try {
@@ -459,38 +455,25 @@ public class StringItem extends StringBlock implements JSONConvert<JSONObject>, 
         return getIndex() + ":" + xml;
     }
 
-    private static int[] decodeUtf8StringByteLength(byte[] lengthBytes) {
-        int offset = 0;
-        int val = lengthBytes[offset];
-        int length;
-        if ((val & 0x80) != 0) {
-            offset += 2;
-        } else {
-            offset += 1;
+    private static int prefixSize(byte[] bytes, int start, boolean utf8) {
+        if (!utf8) {
+            return bytes[start + 1] < 0 ? 4 : 2;
         }
-        val = lengthBytes[offset];
-        offset += 1;
-        if ((val & 0x80) != 0) {
-            int low = (lengthBytes[offset] & 0xFF);
-            length = val & 0x7F;
-            length = length << 8;
-            length = length + low;
-            offset += 1;
-        } else {
-            length = val;
-        }
-        return new int[] { offset, length};
+        // The character count and byte count can have different widths.
+        int charsSize = bytes[start] < 0 ? 2 : 1;
+        return charsSize + (bytes[start + charsSize] < 0 ? 2 : 1);
     }
-    private static int[] decodeUtf16StringByteLength(byte[] lengthBytes) {
-        int val = ((lengthBytes[1] & 0xFF) << 8 | lengthBytes[0] & 0xFF);
-        if ((val & 0x8000) != 0) {
-            int high = (lengthBytes[3] & 0xFF) << 8;
-            int low = (lengthBytes[2] & 0xFF);
-            int len_value =  ((val & 0x7FFF) << 16) + (high + low);
-            return new int[] {4, len_value * 2};
-
+    private static long payloadSize(byte[] bytes, int start, int prefix, boolean utf8) {
+        if (utf8) {
+            int low = bytes[start + prefix - 1] & 0xff;
+            int count = start + (bytes[start] < 0 ? 2 : 1);
+            return bytes[count] < 0 ? ((bytes[count] & 0x7f) << 8) | low : low;
         }
-        return new int[] {2, val * 2};
+        int chars = (bytes[start] & 0xff) | ((bytes[start + 1] & 0x7f) << 8);
+        if (prefix == 4) {
+            chars = (chars << 16) | ((bytes[start + 3] & 0xff) << 8) | (bytes[start + 2] & 0xff);
+        }
+        return 2L * chars;
     }
     static boolean isNullBytes(byte[] bytes) {
         if (bytes == null) {
@@ -510,84 +493,44 @@ public class StringItem extends StringBlock implements JSONConvert<JSONObject>, 
 
 
     private static byte[] encodeUtf8ToBytes(String str) {
-        byte[] bytes;
-        byte[] lenBytes = new byte[2];
-        if (str != null) {
-            bytes = str.getBytes(StandardCharsets.UTF_8);
-            int strLen = bytes.length;
-            if ((strLen & 0xff80) != 0) {
-                lenBytes = new byte[4];
-                int l2 = strLen & 0xff;
-                int l1 = (strLen-l2) >> 8;
-                lenBytes[3] = (byte) (l2);
-                lenBytes[2] = (byte) (l1 | 0x80);
-                strLen = str.length();
-                l2 = strLen & 0xff;
-                l1 = (strLen - l2) >> 8;
-                lenBytes[1] = (byte) (l2);
-                lenBytes[0] = (byte) (l1 | 0x80);
-            } else {
-                lenBytes = new ShortItem((short) strLen).getBytesInternal();
-                lenBytes[1] = lenBytes[0];
-                lenBytes[0] = (byte) str.length();
-            }
-        } else {
-            bytes = new byte[0];
+        if (str == null || str.isEmpty()) {
+            return new byte[3];
         }
-        return addBytes(lenBytes, bytes, new byte[1]);
+        byte[] bytes = str.getBytes(StandardCharsets.UTF_8);
+        // Preserve the writer's original mask and paired length widths.
+        int prefix = (bytes.length & 0xff80) != 0 ? 4 : 2;
+        byte[] result = new byte[prefix + bytes.length + 1];
+        if (prefix == 4) {
+            result[0] = (byte) (0x80 | (str.length() >>> 8));
+            result[1] = (byte) str.length();
+            result[2] = (byte) (0x80 | (bytes.length >>> 8));
+            result[3] = (byte) bytes.length;
+        } else {
+            result[0] = (byte) str.length();
+            result[1] = (byte) bytes.length;
+        }
+        System.arraycopy(bytes, 0, result, prefix, bytes.length);
+        return result;
     }
     private static byte[] encodeUtf16ToBytes(String str) {
         if (str == null) {
             return null;
         }
-        byte[] lenBytes;
         byte[] bytes = getUtf16Bytes(str);
-        int strLen = bytes.length;
-        strLen = strLen / 2;
-        if ((strLen & 0xffff8000) != 0) {
-            lenBytes = new byte[4];
-            int high = 0x8000 | (strLen >>> 16);
-            lenBytes[0] = (byte) high;
-            lenBytes[1] = (byte) (high >>> 8);
-            lenBytes[2] = (byte) strLen;
-            lenBytes[3] = (byte) (strLen >>> 8);
-        } else {
-            lenBytes = new ShortItem((short) strLen).getBytesInternal();
+        int chars = bytes.length / 2;
+        int prefix = chars >= 0x8000 ? 4 : 2;
+        byte[] result = new byte[prefix + bytes.length + 2];
+        if (prefix == 4) {
+            result[0] = (byte) (chars >>> 16);
+            result[1] = (byte) (0x80 | (chars >>> 24));
         }
-        return addBytes(lenBytes, bytes, new byte[2]);
+        result[prefix - 2] = (byte) chars;
+        result[prefix - 1] = (byte) (chars >>> 8);
+        System.arraycopy(bytes, 0, result, prefix, bytes.length);
+        return result;
     }
     static byte[] getUtf16Bytes(String str) {
         return str.getBytes(StandardCharsets.UTF_16LE);
-    }
-
-    private static byte[] addBytes(byte[] bytes1, byte[] bytes2, byte[] bytes3) {
-        if (bytes1 == null && bytes2 == null && bytes3 == null) {
-            return null;
-        }
-        int length = 0;
-        if (bytes1 != null) {
-            length = bytes1.length;
-        }
-        if (bytes2 != null) {
-            length += bytes2.length;
-        }
-        if (bytes3 != null) {
-            length += bytes3.length;
-        }
-        byte[] result = new byte[length];
-        int start = 0;
-        if (bytes1 != null) {
-            start = bytes1.length;
-            System.arraycopy(bytes1, 0, result, 0, start);
-        }
-        if (bytes2 != null) {
-            System.arraycopy(bytes2, 0, result, start, bytes2.length);
-            start += bytes2.length;
-        }
-        if (bytes3 != null) {
-            System.arraycopy(bytes3, 0, result, start, bytes3.length);
-        }
-        return result;
     }
 
     public static final String NAME_string = ObjectsUtil.of("string");

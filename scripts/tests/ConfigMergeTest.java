@@ -3,6 +3,8 @@ import com.reandroid.arsc.chunk.PackageBlock;
 import com.reandroid.arsc.chunk.TableBlock;
 import com.reandroid.arsc.chunk.TypeBlock;
 import com.reandroid.arsc.io.BlockReader;
+import com.reandroid.arsc.item.IntegerItem;
+import com.reandroid.arsc.item.SpecFlagsArray;
 import com.reandroid.arsc.value.ResConfig;
 import com.reandroid.arsc.value.ValueType;
 import java.lang.reflect.Field;
@@ -160,8 +162,36 @@ public final class ConfigMergeTest {
         }
         System.out.println("PASS serialized table reloads, order/IDs/names and original byte parity");
     }
+    private static void specFlags() {
+        for (int n : new int[]{0, 3, 65536, 65539}) {
+            IntegerItem count = new IntegerItem();
+            SpecFlagsArray actual = new SpecFlagsArray(count);
+            SpecFlagsArray expected = new SpecFlagsArray(new IntegerItem());
+            SpecFlagsArray source = new SpecFlagsArray(new IntegerItem());
+            actual.setSize(7);
+            actual.put(0, 0x80000000);
+            actual.put(1, 0x40000001);
+            actual.put(6, 42);
+            expected.set(actual.toArray());
+            source.setSize(n);
+            for (int i = 0; i < n; i++) source.put(i, i % 3 == 2 ? 0 : 0x40000001);
+            byte[] before = source.getBytes().clone();
+            for (int pass = 0; pass < 2; pass++) {
+                expected.ensureArraySize(n);
+                int[] old = expected.toArray(), incoming = source.toArray();
+                for (int i = 0; i < n; i++) {
+                    if (incoming[i] != 0) expected.put(i, old[i] | incoming[i]);
+                }
+                actual.merge(source);
+                check(count.get() == expected.size(), "flag count");
+                check(Arrays.equals(expected.getBytes(), actual.getBytes()), "flag snapshot parity");
+                check(Arrays.equals(before, source.getBytes()), "source flags changed");
+            }
+        }
+        System.out.println("PASS spec flag bytes match snapshot merge, including high bits and oversized arrays");
+    }
     public static void main(String[] args) throws Exception {
-        duplicates(); mutations(); creation(); rawDuplicates(); reload();
+        specFlags(); duplicates(); mutations(); creation(); rawDuplicates(); reload();
         System.out.println("PASS all " + checks + " configuration merge checks");
     }
 }

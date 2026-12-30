@@ -87,16 +87,20 @@ public class SpecFlagsArray extends IntegerArrayBlock implements BlockLoad, JSON
         if(specFlagsArray == null || specFlagsArray==this){
             return;
         }
-        this.ensureArraySize(specFlagsArray.size());
-        int[] comingValues = specFlagsArray.toArray();
-        int[] existValues = this.toArray();
-        for(int i=0; i<comingValues.length; i++){
-            int valueComing = comingValues[i];
+        int count = specFlagsArray.size();
+        ensureArraySize(count);
+        // get() masks IDs to 16 bits. Read backwards so even oversized arrays
+        // see the original low IDs before their flags change.
+        for(int i = count - 1; i >= 0; i--){
+            int valueComing = specFlagsArray.get(i);
             if(valueComing == 0){
                 continue;
             }
-            int value = existValues[i] | valueComing;
-            put(i, value);
+            int current = get(i);
+            int merged = current | valueComing;
+            if(merged != current || i > 0xffff){
+                put(i, merged);
+            }
         }
         refresh();
     }
