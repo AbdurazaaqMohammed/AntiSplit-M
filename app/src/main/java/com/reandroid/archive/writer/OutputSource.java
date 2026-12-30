@@ -53,19 +53,20 @@ class OutputSource {
     void writeBuffer(ZipOutput zipOutput) throws IOException {
         LocalFileHeader lfh = getLocalFileHeader();
         InputSource inputSource = getInputSource();
+        boolean compress = inputSource.getMethod() != Archive.STORED;
+        // Only uncompressed bytes contribute to the ZIP checksum.
         CountingOutputStream<OutputStream> rawCounter =
-                new CountingOutputStream<>(zipOutput.getOutputStream());
+                new CountingOutputStream<>(zipOutput.getOutputStream(), compress);
         CountingOutputStream<DeflaterOutputStream> deflateCounter = null;
         Deflater deflater = null;
 
         try {
             OutputStream entryStream = rawCounter;
-            if(inputSource.getMethod() != Archive.STORED){
+            if(compress){
                 deflater = new Deflater(getCompressionLevel(), true);
                 DeflaterOutputStream deflaterStream =
                         new DeflaterOutputStream(rawCounter, deflater, true);
                 deflateCounter = new CountingOutputStream<>(deflaterStream, false);
-                rawCounter.disableCrc(true);
                 entryStream = deflateCounter;
             }
             // Coalesce serializer writes before CRC accounting and compression.
@@ -145,7 +146,11 @@ class OutputSource {
     LocalFileHeader getLocalFileHeader(){
         if(lfh == null){
             LocalFileHeader lfh = createLocalFileHeader();
-            lfh.setFileName(getInputSource().getAlias());
+            // Both factories already encode the name. Only aliases can differ.
+            String alias = getInputSource().getAlias();
+            if (!lfh.isUtf8() || !lfh.getFileName().equals(alias)) {
+                lfh.setFileName(alias);
+            }
             lfh.setZipAlign(0);
             lfh.updateDataDescriptor();
             this.lfh = lfh;

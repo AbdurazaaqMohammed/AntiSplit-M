@@ -45,18 +45,20 @@ public class UncompressedFiles implements JSONConvert<JSONObject> {
         }
     }
     public void apply(InputSource inputSource){
-        inputSource.setUncompressed(isUncompressed(inputSource.getAlias())
-                || isUncompressed(inputSource.getName()));
+        String alias = inputSource.getAlias();
+        String name = inputSource.getName();
+        inputSource.setUncompressed(isUncompressed(alias)
+                || (name != null && !name.equals(alias) && isUncompressed(name)));
     }
     public boolean isUncompressed(String path){
         if(path==null){
             return false;
         }
-        if(containsPath(path)||containsExtension(path)||isResRawDir(path)){
+        if(containsPath(path) || isResRawDir(path)){
             return true;
         }
-        String extension=getExtension(path);
-        return containsExtension(extension);
+        return !mExtensionList.isEmpty()
+                && (containsExtension(path) || containsExtension(getExtension(path)));
     }
     private boolean isResRawDir(String path){
         String dir=mResRawDir;

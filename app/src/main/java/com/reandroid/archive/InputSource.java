@@ -42,6 +42,7 @@ public abstract class InputSource {
     private int method = Archive.DEFLATED;
     private int sort = -1;
     private String[] splitAlias;
+    private int aliasOrder;
 
     public InputSource(String name){
         this.name = name;
@@ -131,6 +132,7 @@ public abstract class InputSource {
         if(this.splitAlias == null){
             String alias = StringsUtil.toLowercase(getAlias());
             this.splitAlias = StringsUtil.split(alias, '/');
+            this.aliasOrder = getSortOrder(splitAlias);
         }
         return this.splitAlias;
     }
@@ -282,8 +284,8 @@ public abstract class InputSource {
     private static int compareAlias(InputSource source1, InputSource source2){
         String[] alias1 = source1.getSplitAlias();
         String[] alias2 = source2.getSplitAlias();
-        int order1 = getSortOrder(alias1);
-        int order2 = getSortOrder(alias2);
+        int order1 = source1.aliasOrder;
+        int order2 = source2.aliasOrder;
         if(order1 != order2){
             return CompareUtil.compare(order1, order2);
         }

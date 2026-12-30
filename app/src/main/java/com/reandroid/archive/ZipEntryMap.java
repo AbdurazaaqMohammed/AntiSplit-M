@@ -87,7 +87,14 @@ public class ZipEntryMap implements Comparator<InputSource>, Iterable<InputSourc
     public InputSource[] toArray(boolean sort){
         InputSource[] sources = toArray();
         if(sort){
-            ArraySort.sort(sources, this);
+            // autoSortApkFiles usually left these in order. Check the current
+            // values because callers can change sort indices without editing the map.
+            for (int i = 1; i < sources.length; i++) {
+                if (compare(sources[i - 1], sources[i]) > 0) {
+                    ArraySort.sort(sources, this);
+                    break;
+                }
+            }
         }
         return sources;
     }

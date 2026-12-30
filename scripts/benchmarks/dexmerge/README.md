@@ -253,3 +253,52 @@ resource-test attempt. Verification used invocation-only changes to keep the
 original script directory and set `ErrorActionPreference` to `Continue`.
 Native exit-code and PASS-marker checks remained active. No tracked runner
 logic was changed for that workaround.
+
+## Many small APK entries
+
+```powershell
+& ./scripts/benchmarks/dexmerge/run.ps1 -Benchmark EntryMergeBench -BaselineApk build/merge-tuning/1bd236a.apk -Warmups 3 -Trials 7
+```
+
+Two ZIPs contain 8,000 files in total, split evenly between STORED and
+DEFLATED entries. Each round loads both modules, merges them, sorts the APK
+entries, creates the file writer, writes the ZIP and closes the modules.
+Preparation ends when the writer is ready. The total includes preparation.
+Fixture generation and verification are outside timing. The ZIPs have no
+manifest or resource table. This test does not time extraction or signing.
+
+On API 37 x86_64 `emulator-5554`, the baseline was `1bd236a`. Both builds used
+`-PisolatedDebug`. Process order was baseline, candidate, candidate, baseline.
+
+| Pair | Preparation baseline/candidate ms | Total baseline/candidate ms |
+| --- | ---: | ---: |
+| 1 | 181.58 / 152.27 | 292.53 / 268.02 |
+| 2 | 193.54 / 151.66 | 280.09 / 261.59 |
+
+The total median fell by 8.4% and 6.6%. Timing varied: one candidate warmup
+took 19.33 seconds. All 40 rounds passed the name, method, size and payload
+CRC checks. The final 4,137,609-byte ZIPs matched byte for byte in each pair.
+Local logs: `build/dex-benchmark/ed2cfcaa7dd34646bea5d9b6bbe13416/`.
+
+### Resource writing and signing checks for the same builds
+
+`ResourceWriteBench` gave conflicting results. In separate processes with the
+same warmup and trial counts, the candidate was slower in both pairs. STORED
+medians were 32.23 / 170.70 and 26.92 / 81.42 ms (baseline / candidate).
+DEFLATED medians were 161.78 / 199.44 and 49.32 / 104.33 ms.
+
+To reduce the effect of emulator stalls, a local check loaded each APK in its
+own class loader in one process. It alternated which writer ran first and
+verified both outputs after each pair. After eight warmup pairs, STORED
+medians were 19.87 / 17.01 ms (candidate faster in 23 of 30 pairs). DEFLATED
+medians were 47.44 / 45.72 ms (17 of 30). The final ZIPs matched byte for byte
+for both methods. These runs do not establish a consistent DEFLATED speedup.
+Logs: `build/dex-benchmark/cdca74fc5ae54f5cad90de16e979d6a1/` and
+`build/merge-tuning/paired.log`.
+
+The [complete merge-and-sign benchmark](../complete/README.md) used
+`-IsolatedDebug` and the default round counts. Medians were 895.72 / 818.15 ms
+and 805.90 / 889.82 ms. Neither build won both pairs. All 28 rounds passed
+payload and resource checks. The four retained APKs had identical SHA-256
+hashes and passed v1/v2/v3 signature and 16 KiB alignment checks.
+Logs: `build/complete-benchmark/7eab7b44369645e5b372af95a8a0f330/`.

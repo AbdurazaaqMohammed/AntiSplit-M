@@ -3,7 +3,7 @@ param(
     [string]$CandidateApk = 'app/build/outputs/apk/debug/app-debug.apk',
     [string]$Sdk = "$env:LOCALAPPDATA/Android/Sdk",
     [string]$Serial = 'emulator-5554',
-    [ValidateSet('DexMergeBench', 'NativeStoreBench', 'ResourceWriteBench', 'ResourceMergeBench', 'ConfigMergeBench', 'SparseMergeBench')][string]$Benchmark = 'DexMergeBench',
+    [ValidateSet('DexMergeBench', 'NativeStoreBench', 'ResourceWriteBench', 'ResourceMergeBench', 'ConfigMergeBench', 'SparseMergeBench', 'EntryMergeBench')][string]$Benchmark = 'DexMergeBench',
     [int]$Warmups = 2,
     [int]$Trials = 5
 )
@@ -43,8 +43,9 @@ try {
             if ($Benchmark -eq 'NativeStoreBench' -and $variant -eq 'candidate' -and -not (Select-String -Quiet "$build/$variant-$pair.log" -Pattern '^temporary_payload_bytes=0$')) { throw 'Candidate buffered native payloads' }
             if ($Benchmark -eq 'ResourceMergeBench' -and $variant -eq 'candidate' -and -not (Select-String -Quiet "$build/$variant-$pair.log" -Pattern 'table_strings=1000$')) { throw 'Candidate duplicated shared table strings' }
         }
-        if ($Benchmark -eq 'NativeStoreBench') {
-            & $adb -s $Serial shell "cmp '$remote/baseline/stored.zip' '$remote/candidate/stored.zip'"; Check
+        if ($Benchmark -in 'NativeStoreBench', 'EntryMergeBench') {
+            $output = if ($Benchmark -eq 'EntryMergeBench') { 'entries.zip' } else { 'stored.zip' }
+            & $adb -s $Serial shell "cmp '$remote/baseline/$output' '$remote/candidate/$output'"; Check
             'PASS baseline/candidate output bytes match' | Tee-Object "$build/comparison-$pair.log"
         }
     }

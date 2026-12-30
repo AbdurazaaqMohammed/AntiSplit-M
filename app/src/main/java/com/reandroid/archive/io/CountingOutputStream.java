@@ -15,28 +15,21 @@
  */
 package com.reandroid.archive.io;
 
-import com.reandroid.utils.Crc32;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.zip.CRC32;
 
 public class CountingOutputStream<T extends OutputStream> extends OutputStream {
 
     private final T outputStream;
-    private Crc32 crc32;
+    private CRC32 crc32;
     private long size;
     private boolean mClosed;
 
     public CountingOutputStream(T outputStream, boolean disableCrc){
         this.outputStream = outputStream;
-        Crc32 crc32;
-        if(disableCrc){
-            crc32 = null;
-        }else {
-            crc32 = new Crc32();
-        }
-        this.crc32 = crc32;
+        if (!disableCrc) crc32 = new CRC32();
     }
     public CountingOutputStream(T outputStream){
         this(outputStream, false);
@@ -45,7 +38,7 @@ public class CountingOutputStream<T extends OutputStream> extends OutputStream {
     public void disableCrc(boolean disableCrc) {
         if(!disableCrc){
             if(crc32 == null) {
-                this.crc32 = new Crc32();
+                this.crc32 = new CRC32();
             }
         } else {
             this.crc32 = null;

@@ -23,6 +23,10 @@ public class ArchiveUtil {
             return null;
         }
         path = path.replace('\\', '/');
+        // After the first ordinary character the loop copies the rest verbatim.
+        if (path.charAt(0) != '.' && path.charAt(0) != '/') {
+            return path;
+        }
         char[] chars = path.toCharArray();
         int length = chars.length;
         StringBuilder builder = new StringBuilder(length);
