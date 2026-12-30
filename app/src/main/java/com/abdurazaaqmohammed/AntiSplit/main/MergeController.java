@@ -15,16 +15,21 @@ import com.abdurazaaqmohammed.utils.DeviceSpecsUtil;
 import com.reandroid.Merger;
 import com.reandroid.apk.ApkBundle;
 import com.reandroid.apk.ApkModule;
+import com.reandroid.arsc.chunk.xml.AndroidManifestBlock;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class MergeController {
 
     public interface Listener {
         void onMergeStarted();
+
+        void onArchiveStarted(int position, int total);
 
         void onMerged(MergedApk apk);
 
@@ -100,10 +105,12 @@ public final class MergeController {
         submit(Mode.APK_FILES, files, null, null);
     }
 
-    private boolean allApks(List<Uri> files) {
+    private boolean allApks(List<Uri> files, Map<Uri, String> names) throws InterruptedException {
         for (Uri uri : files) {
+            if (cancelled) throw new InterruptedException();
             String name = UriNames.displayName(activity, uri);
-            if (name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk"))
+            names.put(uri, name);
+            if (name != null && name.regionMatches(true, name.length() - 4, ".apk", 0, 4))
                 continue;
             try {
                 if (!"application/vnd.android.package-archive".equals(
@@ -142,22 +149,37 @@ public final class MergeController {
         }
         try {
             if (cancelled) return;
-            if (mode == Mode.INSTALLED)
+            if (mode == Mode.INSTALLED) {
                 mergeInstalledAppInternal(packageName);
-            else if (mode == Mode.APK_FILES && allApks(sources))
-                mergeApkFilesInternal(sources);
-            else
-                ArchiveBatch.run(sources, archive -> {
-                    try {
-                        mergeArchiveInternal(archive, excludedSplits);
-                    } finally {
-                        deviceSpecs.release();
-                        cleanWorkingDirectory(null);
-                    }
-                }, () -> cancelled, error -> handler.post(() -> {
-                    if (!cancelled && !activity.isFinishing() && !activity.isDestroyed())
-                        listener.onMergeFailed(error);
-                }));
+                return;
+            }
+            // Classification can stop at the first archive. Reuse even a missing
+            // name, without querying the rest of a batch before it starts.
+            Map<Uri, String> names = new HashMap<>();
+            if (mode == Mode.APK_FILES && allApks(sources, names)) {
+                mergeApkFilesInternal(sources, names);
+                return;
+            }
+            int total = sources.size();
+            int[] position = {0};
+            ArchiveBatch.run(sources, archive -> {
+                if (total > 1) {
+                    int current = ++position[0];
+                    handler.post(() -> {
+                        if (!cancelled && !activity.isFinishing() && !activity.isDestroyed())
+                            listener.onArchiveStarted(current, total);
+                    });
+                }
+                try {
+                    mergeArchiveInternal(archive, excludedSplits, names);
+                } finally {
+                    deviceSpecs.release();
+                    cleanWorkingDirectory(null);
+                }
+            }, () -> cancelled, error -> handler.post(() -> {
+                if (!cancelled && !activity.isFinishing() && !activity.isDestroyed())
+                    listener.onMergeFailed(error);
+            }));
         } finally {
             synchronized (this) {
                 worker = null;
@@ -168,27 +190,22 @@ public final class MergeController {
         }
     }
 
-    private void mergeArchiveInternal(Uri archive, List<String> excludedSplits) throws Exception {
+    private void mergeArchiveInternal(Uri archive, List<String> excludedSplits,
+            Map<Uri, String> names) throws Exception {
         List<String> splitsToExclude = excludedSplits;
         if (splitsToExclude == null && settings.selectSplitsForDevice)
             splitsToExclude = deviceSpecs.getSplitsForDevice(archive);
 
-        MergedApk result = mergeArchiveOnce(archive, splitsToExclude);
-        if (result != null)
-            postMerged(result);
-    }
-
-    private MergedApk mergeArchiveOnce(Uri archive, List<String> splitsToExclude) throws Exception {
         Merger merger = new Merger(newWorkingDirectory(), deviceSpecs, activity,
                 activity.getResources(), logger, settings.compressionLevel);
         File merged = merger.run(archive, splitsToExclude, settings.signApk, settings.force);
-        if (merged == null)
-            return null;
-        return new MergedApk(merged, merger.getSignedApkUri(),
-                naming.forArchive(archive), Collections.singletonList(archive));
+        if (merged == null || cancelled) return;
+        String name = names.containsKey(archive) ? names.get(archive) : UriNames.displayName(activity, archive);
+        postMerged(new MergedApk(merged, merger.getSignedApkUri(),
+                naming.forArchive(name), Collections.singletonList(archive)));
     }
 
-    private void mergeApkFilesInternal(List<Uri> apkFiles) throws Exception {
+    private void mergeApkFilesInternal(List<Uri> apkFiles, Map<Uri, String> names) throws Exception {
         if (apkFiles == null || apkFiles.isEmpty())
             throw new IOException("No APK files selected");
 
@@ -196,9 +213,11 @@ public final class MergeController {
         Merger merger = new Merger(workingDirectory, deviceSpecs, activity,
                 activity.getResources(), logger, settings.compressionLevel);
         File merged;
+        String outputName = null;
         try (ApkBundle bundle = new ApkBundle(settings.compressionLevel)) {
             bundle.setAPKLogger(logger);
             for (int i = 0; i < apkFiles.size(); i++) {
+                if (cancelled) throw new InterruptedException();
                 ApkModule module = ApkInput.open(activity, apkFiles.get(i),
                         workingDirectory, "module_" + i);
                 try {
@@ -212,13 +231,18 @@ public final class MergeController {
                     }
                     throw failure;
                 }
+                // The bundle now owns this module. Reuse the manifest the merger
+                // validates; a document provider need not expose a filesystem path.
+                AndroidManifestBlock manifest = module.getAndroidManifest();
+                if (manifest != null && !manifest.isSplit())
+                    outputName = naming.forApkFiles(names.get(apkFiles.get(i)), manifest.getPackageName());
             }
             merged = merger.run(bundle, settings.signApk, settings.force);
             if (merged == null)
                 return;
         }
         postMerged(new MergedApk(merged, merger.getSignedApkUri(),
-                naming.forApkFiles(apkFiles), apkFiles));
+                outputName, apkFiles));
     }
 
     private void mergeInstalledAppInternal(String packageName) throws Exception {
@@ -238,6 +262,7 @@ public final class MergeController {
             // directory listing. Only include files belonging to this install.
             bundle.addModule(ApkModule.loadApkFile(new File(app.sourceDir), "base"));
             for (int i = 0; i < app.splitSourceDirs.length; i++) {
+                if (cancelled) throw new InterruptedException();
                 File split = new File(app.splitSourceDirs[i]);
                 bundle.addModule(ApkModule.loadApkFile(split, "split_" + i));
             }
@@ -245,7 +270,7 @@ public final class MergeController {
             if (merged == null)
                 return;
             postMerged(new MergedApk(merged, merger.getSignedApkUri(),
-                    naming.forInstalledApp(packageName), Collections.<Uri>emptyList()));
+                    naming.forInstalledApp(packageName, info.versionName), Collections.<Uri>emptyList()));
         }
     }
 

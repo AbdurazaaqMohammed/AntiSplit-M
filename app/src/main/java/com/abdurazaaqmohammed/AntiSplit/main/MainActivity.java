@@ -89,6 +89,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
     private boolean merging;
     private boolean loading;
     private int batchStatus;
+    private String archiveProgress;
     private TextView nextResult;
     private MergeResults<MergeController.MergedApk> results;
     private ResultState retained;
@@ -375,8 +376,19 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
             retained.errorSaveOwned = false;
             retained.mergeFailed = false;
             merging = true;
+            archiveProgress = null;
             batchStatus = R.string.expressive_working;
             cancelButton.setEnabled(true);
+            renderStatus();
+        }
+
+        @Override
+        public void onArchiveStarted(int position, int total) {
+            if (!merging || batchStatus == R.string.merge_cancelling) return;
+            // Keep earlier failures for the final summary while the next archive runs.
+            batchStatus = R.string.expressive_working;
+            archiveProgress = getString(R.string.merge_batch_progress,
+                    getString(R.string.expressive_working), position, total);
             renderStatus();
         }
 
@@ -403,6 +415,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
         public void onBatchFinished(boolean cancelled) {
             if (destroyed || isFinishing() || isDestroyed()) return;
             merging = false;
+            archiveProgress = null;
             if (retained.mergeFailed) {
                 batchStatus = results.producedOutput()
                         ? R.string.expressive_finished_errors : R.string.merge_failed_title;
@@ -799,7 +812,10 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
         progressIndicator.setVisibility(busy ? View.VISIBLE : View.GONE);
         boolean error = label == R.string.merge_failed_title || label == R.string.expressive_finished_errors;
         TextView status = findViewById(R.id.mergeStatus);
-        status.setText(label);
+        if (label == R.string.expressive_working && archiveProgress != null)
+            status.setText(archiveProgress);
+        else
+            status.setText(label);
         status.setTextColor(MaterialColors.getColor(status, error
                 ? com.google.android.material.R.attr.colorError
                 : com.google.android.material.R.attr.colorOnSurface));

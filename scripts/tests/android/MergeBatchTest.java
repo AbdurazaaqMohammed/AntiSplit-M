@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.widget.TextView;
 
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -151,9 +152,14 @@ public final class MergeBatchTest extends Instrumentation {
                 ZipEntry library = zip.getEntry("lib/x86_64/libregression.so");
                 if (library == null || library.getMethod() != ZipEntry.STORED
                         || library.getSize() != 256 * 1024) throw new AssertionError("Native library metadata");
-                try (InputStream in = zip.getInputStream(library)) {
-                    for (int i = 0; i < 256 * 1024; i++)
-                        if (in.read() != i % 251) throw new AssertionError("Native library payload");
+                try (DataInputStream in = new DataInputStream(zip.getInputStream(library))) {
+                    byte[] block = new byte[16384];
+                    for (int offset = 0; offset < library.getSize(); offset += block.length) {
+                        in.readFully(block);
+                        for (int i = 0; i < block.length; i++)
+                            if ((block[i] & 255) != (offset + i) % 251)
+                                throw new AssertionError("Native library payload");
+                    }
                     if (in.read() != -1) throw new AssertionError("Native library size");
                 }
             }
@@ -326,11 +332,21 @@ public final class MergeBatchTest extends Instrumentation {
     private static void sameBytes(File expected, File actual) throws Exception {
         try (InputStream a = new java.io.FileInputStream(expected);
              InputStream b = new java.io.FileInputStream(actual)) {
-            int value;
-            while ((value = a.read()) != -1)
-                if (value != b.read()) throw new AssertionError("Changed bytes: " + actual);
-            if (b.read() != -1) throw new AssertionError("Extra bytes: " + actual);
+            sameBytes(a, b, actual.toString());
         }
+    }
+
+    private static void sameBytes(InputStream expected, InputStream actual, String label) throws Exception {
+        byte[] left = new byte[16384], right = new byte[left.length];
+        DataInputStream input = new DataInputStream(actual);
+        int n;
+        while ((n = expected.read(left)) != -1) {
+            if (n == 0) throw new AssertionError("No progress: " + label);
+            input.readFully(right, 0, n);
+            for (int i = 0; i < n; i++)
+                if (left[i] != right[i]) throw new AssertionError("Changed bytes: " + label);
+        }
+        if (input.read() != -1) throw new AssertionError("Extra bytes: " + label);
     }
 
     private static void fileCount(File directory, int expected) {
@@ -1461,10 +1477,7 @@ public final class MergeBatchTest extends Instrumentation {
                 if (b == null || a.getSize() != b.getSize() || a.getCrc() != b.getCrc())
                     throw new AssertionError("Changed output payload: " + a.getName());
                 try (InputStream x = before.getInputStream(a); InputStream y = after.getInputStream(b)) {
-                    int value;
-                    while ((value = x.read()) != -1)
-                        if (value != y.read()) throw new AssertionError(a.getName());
-                    if (y.read() != -1) throw new AssertionError(a.getName());
+                    sameBytes(x, y, a.getName());
                 }
                 count++;
             }
@@ -1517,7 +1530,26 @@ public final class MergeBatchTest extends Instrumentation {
         checkStatus("apk_saved");
         File expected = latestOutput();
         report("PASS smoke archive: signed output, resources and native payload verified");
-        merge(bad, last);
+        TextView status = activity.findViewById(activity.getResources().getIdentifier(
+                "mergeStatus", "id", activity.getPackageName()));
+        List<String> updates = new ArrayList<>();
+        android.text.TextWatcher watcher = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void afterTextChanged(android.text.Editable s) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updates.add(s.toString());
+            }
+        };
+        mainChecked(() -> status.addTextChangedListener(watcher));
+        try { merge(bad, last); }
+        finally { mainChecked(() -> status.removeTextChangedListener(watcher)); }
+        int format = activity.getResources().getIdentifier("merge_batch_progress", "string", activity.getPackageName());
+        String working = activity.getString(activity.getResources().getIdentifier(
+                "expressive_working", "string", activity.getPackageName()));
+        int start = updates.indexOf(activity.getString(format, working, 1, 2));
+        int end = updates.indexOf(activity.getString(format, working, 2, 2));
+        if (start < 0 || end <= start) throw new AssertionError("Missing batch progress: " + updates);
+        report("PASS batch progress: both archives counted in order across a failure");
         checkOutputs(2);
         checkStatus("expressive_finished_errors");
         samePayloads(expected, latestOutput());
@@ -1527,12 +1559,17 @@ public final class MergeBatchTest extends Instrumentation {
         checkOutputs(3);
         checkStatus("apk_saved");
         samePayloads(expected, latestOutput());
-        report("PASS smoke selected file APKs: signed output verified");
-        mergeUris(providerUris(apks));
+        String stem = "dev.antisplit.regression.sample_antisplit";
+        if (!new File(output, stem + ".apk").isFile()) throw new AssertionError("Missing package-based name");
+        report("PASS smoke selected file APKs: signed output and package name verified");
+        List<Uri> selected = providerUris(apks);
+        java.util.Collections.reverse(selected);
+        mergeUris(selected);
         checkOutputs(4);
         checkStatus("apk_saved");
         samePayloads(expected, latestOutput());
-        report("PASS smoke selected content APKs: signed output verified");
+        if (!new File(output, stem + "_1.apk").isFile()) throw new AssertionError("Missing provider package name");
+        report("PASS smoke selected content APKs: split first, signed output and package name verified");
         report("OUTPUT_DIRECTORY=" + output.getPath());
     }
 

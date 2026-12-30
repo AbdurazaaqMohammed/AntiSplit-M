@@ -1,8 +1,6 @@
 package com.abdurazaaqmohammed.AntiSplit.main;
 
 import android.content.Context;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.text.TextUtils;
 
@@ -28,44 +26,23 @@ public final class OutputNaming {
         return settings.suffix == null ? "" : settings.suffix;
     }
 
-    public String forArchive(Uri archiveUri) {
-        String name = UriNames.displayName(context, archiveUri);
+    public String forArchive(String name) {
         if (TextUtils.isEmpty(name))
             name = "file_" + System.currentTimeMillis();
         return UriNames.withSuffix(name, suffix());
     }
 
-    public String forInstalledApp(String packageName) {
-        String versionName = "";
-        try {
-            PackageInfo info = context.getPackageManager().getPackageInfo(packageName, 0);
-            if (!TextUtils.isEmpty(info.versionName))
-                versionName = " v" + info.versionName;
-        } catch (Exception ignored) {
-        }
-        return FileUtils.sanitizeFileName(packageName + versionName + suffix() + ".apk");
+    public String forInstalledApp(String packageName, String versionName) {
+        String version = TextUtils.isEmpty(versionName) ? "" : " v" + versionName;
+        return FileUtils.sanitizeFileName(packageName + version + suffix() + ".apk");
     }
 
-    public String forApkFiles(List<Uri> apkFiles) {
-        String baseName = null;
-        if (apkFiles != null) {
-            for (Uri uri : apkFiles) {
-                String fileName = UriNames.displayName(context, uri);
-                if (TextUtils.isEmpty(fileName))
-                    continue;
-                if ("base.apk".equals(fileName)) {
-                    baseName = packageNameOf(uri);
-                    if (baseName != null)
-                        break;
-                } else if (!fileName.startsWith("config") && !fileName.startsWith("split")) {
-                    baseName = fileName;
-                    break;
-                }
-            }
-        }
-        if (TextUtils.isEmpty(baseName))
-            return FileUtils.sanitizeFileName(DEFAULT_NAME + suffix() + ".apk");
-        return UriNames.withSuffix(baseName, suffix());
+    public String forApkFiles(String baseName, String packageName) {
+        if (!TextUtils.isEmpty(baseName) && !"base.apk".equalsIgnoreCase(baseName)
+                && baseName.regionMatches(true, baseName.length() - 4, ".apk", 0, 4))
+            return UriNames.withSuffix(baseName, suffix());
+        String name = TextUtils.isEmpty(packageName) ? DEFAULT_NAME : packageName;
+        return FileUtils.sanitizeFileName(name + suffix() + ".apk");
     }
 
     public File preferredDirectory(List<Uri> sourceUris) {
@@ -89,16 +66,4 @@ public final class OutputNaming {
         }
     }
 
-    private String packageNameOf(Uri uri) {
-        try {
-            String path = com.starry.FileUtils.getPath(uri, context);
-            if (TextUtils.isEmpty(path))
-                return null;
-            PackageManager packageManager = context.getPackageManager();
-            PackageInfo info = packageManager.getPackageArchiveInfo(path, 0);
-            return info == null ? null : info.packageName;
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
 }

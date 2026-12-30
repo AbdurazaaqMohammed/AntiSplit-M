@@ -16,13 +16,13 @@ All features of this app with better speed and other functions have been impleme
 
 ## Usage
 
-There are 3 ways to open a split APK to be merged:
+- **Downloaded archive:** Tap **Choose files** and select an APKS, APKM, or XAPK file. You can also open or share the archive from a file manager and select AntiSplit M.
+- **Separate APK files:** Select the base APK and its splits together. The order does not matter. If the base is named `base.apk`, AntiSplit M uses the package name for the output.
+- **Installed app:** Tap **Choose an installed app**. Only apps installed as split APKs appear in the list. Try this option if you cannot select the downloaded archive.
 
-- Share the file and select AntiSplit M in the share menu
-- Press (open) the file and select AntiSplit M in available options
-- Open the app from launcher and press the first button then select the split APK file.
+Select several archives to merge each one into a separate APK. The status shows which archive is in progress. If one archive fails, AntiSplit M continues with the next one.
 
-There is also a menu in the app that allows selecting an app from those installed on the device as a split APK. Please try this method if you have problems with selecting a downloaded split APK.
+To choose splits yourself, enable **Let me choose which splits to include** in Settings and open one archive. For 10 or more splits, you can search by file name. The count includes selected files hidden by the search. Clear the search to see the presets again.
 
 Note: An APK must be signed in order to install it (unless you use tool like [Core Patch](https://github.com/LSPosed/CorePatch)). If you are planning to further modify the APK, you only need to sign it after the modifications (Apps like ReVanced Manager will sign it for you). Some apps verify the signature of the APK or take other measures to check if the app was modified, which may cause it to crash on startup.
 

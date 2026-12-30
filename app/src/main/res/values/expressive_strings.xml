@@ -9,6 +9,7 @@
     <string name="expressive_output_settings">Output</string>
     <string name="expressive_ready">Ready to merge</string>
     <string name="expressive_working">Merging split APKs…</string>
+    <string name="merge_batch_progress" translatable="false">%1$s (%2$d/%3$d)</string>
     <string name="expressive_finished">Merge finished</string>
     <string name="expressive_finished_errors">Finished with errors</string>
     <string name="show_log">Show log</string>

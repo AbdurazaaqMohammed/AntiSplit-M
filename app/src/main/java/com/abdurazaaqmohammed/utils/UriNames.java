@@ -25,7 +25,8 @@ public final class UriNames {
         if ("content".equals(uri.getScheme())) {
             ContentResolver resolver = context.getContentResolver();
             if (resolver != null) {
-                try (Cursor cursor = resolver.query(uri, null, null, null, null)) {
+                try (Cursor cursor = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME},
+                        null, null, null)) {
                     if (cursor != null && cursor.moveToFirst()) {
                         int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
                         if (index >= 0)

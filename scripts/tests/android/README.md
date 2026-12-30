@@ -14,6 +14,36 @@ They require a JDK, SDK platform 36, and build-tools 36.0.0. `-SkipBuild` uses
 the existing debug APK and its compiled Java classes. Run a build first after
 production-code changes.
 
+If you have a release build installed, use a separate debug package. These
+commands leave the original app and its data alone:
+
+```powershell
+& ./gradlew.bat -PisolatedDebug :app:assembleDebug
+& ./scripts/tests/android/run-merge-regression.ps1 -IsolatedDebug -SkipBuild -TestMode MergeSmoke
+& ./scripts/tests/android/run-merge-regression.ps1 -IsolatedDebug -SkipBuild -TestMode PickerAccessibility
+```
+
+The debug package ends in `.regression`. Both builds use the same APK output
+path. The runner checks the package ID before installation. Omit `-SkipBuild`
+to rebuild for the selected mode. The debug app stays installed after the run.
+
+`MergeSmoke` also checks progress across a failed archive and the next valid
+archive. It checks that `base.apk` uses the manifest package name even when
+a provider supplies the base last. `PickerAccessibility` filters a 13-split
+list, checks a match, tests an empty search result, and clears the search.
+It checks the final exclusions as well as the visible count and presets.
+
+Run the bundle ownership and shared XML regression on the host after building:
+
+```powershell
+$classes = 'app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes'
+$android = "$env:LOCALAPPDATA/Android/Sdk/platforms/android-28/android.jar"
+$out = 'build/bundle-write-test'
+New-Item -ItemType Directory -Force $out | Out-Null
+javac -encoding UTF-8 -cp "$classes;$android" -d $out scripts/tests/BundleWriteTest.java
+java -Xmx24m -cp "$out;$classes;$android" BundleWriteTest
+```
+
 ## Picker accessibility and base selection
 
 ```powershell
