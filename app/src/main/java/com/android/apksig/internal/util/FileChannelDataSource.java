@@ -144,6 +144,7 @@ public class FileChannelDataSource implements DataSource {
 
         long offsetInFile = mOffset + offset;
         int remaining = size;
+        int consecutiveZeroReads = 0;
         int prevLimit = dest.limit();
         try {
             // FileChannel.read(ByteBuffer) reads up to dest.remaining(). Thus, we need to adjust
@@ -155,6 +156,16 @@ public class FileChannelDataSource implements DataSource {
                     mChannel.position(offsetInFile);
                     chunkSize = mChannel.read(dest);
                 }
+                if (chunkSize < 0) {
+                    throw new IOException("Unexpected EOF encountered");
+                }
+                if (chunkSize == 0) {
+                    if (++consecutiveZeroReads >= 8) {
+                        throw new IOException("File channel made no progress after 8 reads");
+                    }
+                    continue;
+                }
+                consecutiveZeroReads = 0;
                 offsetInFile += chunkSize;
                 remaining -= chunkSize;
             }

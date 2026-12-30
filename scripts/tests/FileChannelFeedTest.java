@@ -4,6 +4,7 @@ import com.android.apksig.util.DataSink;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.BufferOverflowException;
 import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -70,6 +71,11 @@ public final class FileChannelFeedTest {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 0) {
+            copyFailure(args[0].equals("copy-zero"));
+            return;
+        }
+        copyTests();
         byte[] data = { 0, 1, 2, 3, 4, 5, 6, 7 };
         FakeChannel stalled = new FakeChannel(data, true);
         RecordingSink sink = new RecordingSink();
@@ -113,5 +119,80 @@ public final class FileChannelFeedTest {
         }
         check(unused.calls == 0 && sink.bytes.size() == 0, "empty/invalid feed performed I/O");
         System.out.println("PASS negative and empty feed semantics unchanged");
+    }
+
+    private static void copyFailure(boolean zero) throws Exception {
+        FakeChannel channel = new FakeChannel(new byte[0], zero);
+        ByteBuffer dest = ByteBuffer.allocate(12);
+        dest.position(2);
+        dest.limit(11);
+        try {
+            new FileChannelDataSource(channel).copyTo(0, 8, dest);
+            throw new AssertionError("copy failure accepted");
+        } catch (IOException expected) {
+            check(channel.calls == (zero ? 8 : 1),
+                    "copy " + (zero ? "zero" : "EOF") + " reads=" + channel.calls);
+        } finally {
+            check(dest.limit() == 11, "error did not restore destination limit");
+        }
+        check(dest.position() == 2, "failed read moved destination");
+        check(channel.position == 0, "failed read moved channel backwards");
+        System.out.println("PASS copy " + (zero ? "zero bound8" : "immediate EOF") + " and limit restore");
+    }
+
+    private static void copyTests() throws Exception {
+        copyFailure(true);
+        copyFailure(false);
+        byte[] data = { 0, 1, 2, 3, 4, 5, 6, 7 };
+        // More than eight total zero reads, but never eight consecutive ones.
+        FakeChannel partial = new FakeChannel(data, false,
+                0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 2, 2, 2);
+        ByteBuffer dest = ByteBuffer.allocate(12);
+        dest.position(2);
+        dest.limit(11);
+        new FileChannelDataSource(partial).copyTo(0, 8, dest);
+        check(dest.limit() == 11 && dest.position() == 10, "success buffer state");
+        check(Arrays.equals(data, Arrays.copyOfRange(dest.array(), 2, 10)), "copy bytes differ");
+        System.out.println("PASS copy partial/transient zeros reset bound and restore limit");
+
+        ByteBuffer bytes = new FileChannelDataSource(new FakeChannel(data, false)).getByteBuffer(1, 5);
+        byte[] actual = new byte[bytes.remaining()];
+        bytes.get(actual);
+        check(Arrays.equals(actual, new byte[] { 1, 2, 3, 4, 5 }), "getByteBuffer bytes");
+        FakeChannel truncated = new FakeChannel(new byte[] { 1, 2 }, false);
+        try {
+            new FileChannelDataSource(truncated).getByteBuffer(0, 8);
+            throw new AssertionError("getByteBuffer EOF accepted");
+        } catch (IOException expected) {
+            check(truncated.calls == 2, "getByteBuffer EOF not immediate");
+        }
+        bytes = new FileChannelDataSource(new FakeChannel(data, false)).slice(2, 4).getByteBuffer(1, 2);
+        check(bytes.remaining() == 2 && bytes.get() == 3 && bytes.get() == 4, "slice offsets");
+        System.out.println("PASS getByteBuffer bytes/EOF and slice offsets");
+
+        FakeChannel unused = new FakeChannel(data, true);
+        FileChannelDataSource source = new FileChannelDataSource(unused);
+        dest = ByteBuffer.allocate(4);
+        dest.position(1);
+        source.copyTo(8, 0, dest);
+        check(source.getByteBuffer(8, 0).remaining() == 0, "empty getByteBuffer");
+        long[][] invalid = { { -1, 0 }, { 0, -1 }, { 9, 0 }, { 7, 2 } };
+        for (long[] range : invalid) {
+            try {
+                source.copyTo(range[0], (int) range[1], dest);
+                throw new AssertionError("invalid copy range accepted");
+            } catch (IndexOutOfBoundsException expected) { }
+        }
+        try {
+            source.copyTo(0, 4, dest);
+            throw new AssertionError("destination overflow accepted");
+        } catch (BufferOverflowException expected) { }
+        try {
+            new FileChannelDataSource(unused, 0, Long.MAX_VALUE).copyTo(Long.MAX_VALUE, 1, dest);
+            throw new AssertionError("range overflow accepted");
+        } catch (IndexOutOfBoundsException expected) { }
+        check(unused.calls == 0 && dest.position() == 1 && dest.limit() == 4,
+                "empty/invalid copy changed destination or performed I/O");
+        System.out.println("PASS copy bounds/empty/overflow unchanged");
     }
 }

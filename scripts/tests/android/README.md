@@ -788,3 +788,22 @@ returned to `default`, and temporary test packages were removed.
 
 This passing run does not explain the earlier intermittent timeout or establish
 that it cannot recur. No timeout increase was used.
+
+### Channel-copy progress and EOF
+
+`copyTo()` now fails immediately on EOF and after eight consecutive zero-byte
+reads. Positive progress resets the counter. The destination buffer limit is
+restored on success and failure. `getByteBuffer()` uses the same checked path.
+
+- `build/session-reliability/channel-copy/baseline.log`: bounded tests reproduced
+  zero-progress and EOF failures before the fix.
+- `build/session-reliability/channel-copy/fixed.log`: all nine host I/O checks
+  passed after the fix.
+- `build/session-reliability/channel-copy/build.log`: debug and release assembly
+  and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/channel-copy/device/commands.json`: all commands,
+  Android I/O checks, and removal of the unique remote fixtures exited 0.
+
+The Android checks ran on API 31 `emulator-5554`. They use fake file channels
+and byte buffers, without signing or verification operations. These results do
+not establish a cause or cure for the earlier intermittent merge timeout.
