@@ -7,7 +7,6 @@ import android.os.Looper;
 
 import com.abdurazaaqmohammed.utils.BackgroundTask;
 import com.abdurazaaqmohammed.utils.FileUtils;
-import com.abdurazaaqmohammed.utils.UriNames;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -99,8 +98,9 @@ final class SaveState {
                     throw new java.io.IOException("Unable to open " + destination);
                 FileUtils.copyFile(input, output);
             }
-            String name = UriNames.displayName(applicationContext, destination);
-            main.post(() -> complete(state, operation, name, null, null, false));
+            // Optional provider metadata must not block completion or the shared worker.
+            main.post(() -> complete(state, operation, operation.apk.outputName,
+                    null, null, false));
         }, main, error -> complete(state, operation, null, null, error, false));
     }
 }

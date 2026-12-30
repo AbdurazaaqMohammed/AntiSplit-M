@@ -24,6 +24,9 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /** Local resolver tests of the actual asynchronous URI save path. */
 public final class UriSaveTest {
@@ -48,12 +51,22 @@ public final class UriSaveTest {
         final boolean failClose;
         volatile int opens;
         volatile int closes;
+        volatile int queries;
+        final CountDownLatch metadataRelease = new CountDownLatch(1);
         volatile ParcelFileDescriptor descriptor;
         final IOException closeFailure = new IOException("Injected destination close failure");
         Provider(File target, boolean failClose) { this.target = target; this.failClose = failClose; }
         @Override public boolean onCreate() { return true; }
         @Override public String getType(Uri uri) { return "application/vnd.android.package-archive"; }
         @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
+            queries++;
+            try {
+                if (!metadataRelease.await(5, TimeUnit.SECONDS))
+                    throw new IllegalStateException("Metadata gate timed out");
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Metadata query interrupted", error);
+            }
             MatrixCursor cursor = new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME});
             cursor.addRow(new Object[]{"destination.apk"});
             return cursor;
@@ -109,6 +122,7 @@ public final class UriSaveTest {
                 final int test = scenario;
                 java.nio.file.Files.write(target.toPath(), sentinel);
                 Provider provider = new Provider(target, test == 2);
+                try {
                 ContentResolver resolver = ContentResolver.wrap(provider);
                 Context context = new ContextWrapper(activity.getApplicationContext()) {
                     @Override public ContentResolver getContentResolver() { return resolver; }
@@ -130,11 +144,20 @@ public final class UriSaveTest {
                     android.os.SystemClock.sleep(10);
                 } while (android.os.SystemClock.uptimeMillis() < deadline);
                 if (!done[0]) throw new AssertionError("URI save completion timed out: " + test);
+                Class<?> background = Class.forName("com.abdurazaaqmohammed.utils.BackgroundTask", true, loader);
+                Field executor = background.getDeclaredField("EXECUTOR");
+                executor.setAccessible(true);
+                CountDownLatch barrier = new CountDownLatch(1);
+                ((ExecutorService) executor.get(null)).execute(barrier::countDown);
+                if (!barrier.await(2, TimeUnit.SECONDS))
+                    throw new AssertionError("Shared worker blocked after URI save: " + test);
+                if (provider.queries != 0 || provider.metadataRelease.getCount() != 1)
+                    throw new AssertionError("Save queried optional metadata: " + test);
                 main(instrumentation, () -> {
                     Map<Object, Throwable> failures = (Map<Object, Throwable>) field(state, "saveFailures");
                     Map<Object, String> saved = (Map<Object, String>) field(field(state, "results"), "savedNames");
                     if (test == 1) {
-                        if (!failures.isEmpty() || !"destination.apk".equals(saved.get(apk)) || saved.size() != 1)
+                        if (!failures.isEmpty() || !"source.apk".equals(saved.get(apk)) || saved.size() != 1)
                             throw new AssertionError("Readable source not saved with exact identity/name");
                     } else {
                         Throwable error = failures.get(apk);
@@ -153,6 +176,9 @@ public final class UriSaveTest {
                             + "; actual=" + Arrays.toString(actual));
                 if (provider.descriptor != null && provider.descriptor.getFileDescriptor().valid())
                     throw new AssertionError("Destination descriptor remains open");
+                } finally {
+                    provider.metadataRelease.countDown();
+                }
             }
         } finally {
             source.delete(); target.delete(); root.delete();

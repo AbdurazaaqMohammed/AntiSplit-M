@@ -807,3 +807,20 @@ restored on success and failure. `getByteBuffer()` uses the same checked path.
 The Android checks ran on API 31 `emulator-5554`. They use fake file channels
 and byte buffers, without signing or verification operations. These results do
 not establish a cause or cure for the earlier intermittent merge timeout.
+
+### Metadata-independent URI completion
+
+URI-save completion no longer queries the destination provider for its display
+name. Optional metadata must not delay a completed save or occupy the shared
+worker. The result shows the suggested output name; a provider may choose a
+different actual filename.
+
+- `build/session-reliability/uri-save-metadata-build.log`: debug and release
+  assembly and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/uri-save-metadata-device.log`: focused URI-save
+  checks passed on API 31 `emulator-5554`. The provider received no metadata
+  query, and a following worker task completed without releasing its query gate.
+
+Missing-source preservation, exact bytes, close-failure handling, and descriptor
+closure remain checked. Preferences were restored exactly and test packages
+were removed. This does not make document-provider writes transactional.
