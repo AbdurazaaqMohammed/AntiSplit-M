@@ -646,6 +646,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
             retained.log = logger.getText().toString();
             retained.error = ((TextView) findViewById(R.id.errorField)).getText().toString();
         }
+        if (errors != null) errors.dispose();
         if (merger != null) merger.cancel();
         if (deviceSpecs != null)
             BackgroundTask.submit(deviceSpecs::release);

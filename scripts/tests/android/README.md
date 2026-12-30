@@ -589,6 +589,18 @@ was not relaxed, and no production code changed.
 
 ## Error presentation ownership
 
+The reporter keeps at most one visible error dialog. Repeated merge, save, and
+out-of-memory reports keep the first dialog's contents and actions. Inline
+diagnostics still update. After dismissal, a new failure can open another dialog.
+This limits simultaneous windows; it does not suppress all later batch reports.
+
+The focused checks cover queued and visible bursts, mixed report types, dismissal
+recovery, and reporter-owned cleanup. `clearError()` affects inline text only.
+`clear()` also invalidates queued presentations and dismisses the owned dialog.
+Activity destruction disposes that dialog after capturing retained diagnostics.
+The tests simulate disposal; they do not exercise real Activity recreation for
+this ownership change.
+
 Clearing an error invalidates queued error dialogs, text notifications, and
 out-of-memory messages. Clearing only inline text does not cancel unrelated
 dialogs. The fixtures use a separate reporter and test text fields so that

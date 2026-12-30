@@ -37,6 +37,7 @@ public final class ErrorReporter {
     private final TextView logField;
     private final TextView errorField;
     private final AtomicLong reportGeneration = new AtomicLong();
+    private AlertDialog activeDialog;
 
     public ErrorReporter(Activity activity, Handler handler, Resources resources,
             TextView logField, TextView errorField) {
@@ -99,7 +100,9 @@ public final class ErrorReporter {
             }
         }
         handler.post(() -> {
-            if (generation != reportGeneration.get()) return;
+            if (generation != reportGeneration.get()
+                    || activity.isFinishing() || activity.isDestroyed()) return;
+            if (activeDialog != null && activeDialog.isShowing()) return;
             showDialog(title, hint, details);
         });
     }
@@ -155,9 +158,16 @@ public final class ErrorReporter {
     }
 
     public void clear() {
-        reportGeneration.incrementAndGet();
+        dispose();
         logField.setText("");
         clearError();
+    }
+
+    public void dispose() {
+        reportGeneration.incrementAndGet();
+        AlertDialog dialog = activeDialog;
+        activeDialog = null;
+        if (dialog != null) dialog.dismiss();
     }
 
     public void clearError() {
@@ -201,7 +211,23 @@ public final class ErrorReporter {
                 })
                 .setNeutralButton(R.string.cancel, (d, which) -> d.dismiss())
                 .create();
-        DialogStyler.show(activity, dialog, false);
+        showOwnedDialog(dialog, true);
+    }
+
+    private void showOwnedDialog(AlertDialog dialog, boolean styled) {
+        activeDialog = dialog;
+        dialog.setOnDismissListener(d -> {
+            if (activeDialog == dialog) activeDialog = null;
+        });
+        try {
+            if (styled) DialogStyler.show(activity, dialog, false);
+            else {
+                dialog.show();
+                UiFeedback.track(dialog);
+            }
+        } finally {
+            if (!dialog.isShowing() && activeDialog == dialog) activeDialog = null;
+        }
     }
 
     static void launchIssue(Uri uri, Launcher launcher, Runnable fallback) {
@@ -221,11 +247,12 @@ public final class ErrorReporter {
             if (generation != reportGeneration.get()
                     || activity.isFinishing() || activity.isDestroyed())
                 return;
-            UiFeedback.track(new MaterialAlertDialogBuilder(activity)
+            if (activeDialog != null && activeDialog.isShowing()) return;
+            showOwnedDialog(new MaterialAlertDialogBuilder(activity)
                     .setTitle(R.string.out_of_memory_title)
                     .setMessage(R.string.out_of_memory_message)
                     .setPositiveButton(android.R.string.ok, null)
-                    .show());
+                    .create(), false);
         });
     }
 
