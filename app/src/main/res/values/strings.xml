@@ -16,6 +16,8 @@
     <string name="arch_for_device">CPU architecture</string>
     <string name="dpi_for_device">Screen density</string>
     <string name="select_splits">Select splits</string>
+    <string name="search_splits">Search splits</string>
+    <string name="no_matching_splits">No matching splits</string>
     <string name="split_selection_count" translatable="false">%1$s (%2$d/%3$d)</string>
     <string name="sign_apk">Sign the APK after merging</string>
     <string name="automatically_select">Automatically select splits for this device</string>
