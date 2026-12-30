@@ -96,8 +96,12 @@ class OutputSource {
         }
         inputSource.disposeInputSource();
     }
-    void writeCEH(ZipOutput zipOutput) throws IOException{
+    void writeCEH(ZipOutput zipOutput, CentralEntryHeader.DirectoryWriter directory) throws IOException{
         LocalFileHeader lfh = getLocalFileHeader();
+        if (headerInterceptor == null) {
+            directory.write(zipOutput.getOutputStream(), lfh);
+            return;
+        }
         CentralEntryHeader ceh = CentralEntryHeader.fromLocalFileHeader(lfh);
         notifyCEHWrite(ceh);
         ceh.writeBytes(zipOutput.getOutputStream());

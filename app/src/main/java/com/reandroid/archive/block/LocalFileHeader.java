@@ -48,6 +48,21 @@ public class LocalFileHeader extends CommonHeader {
         LocalFileHeader lfh = new LocalFileHeader();
         lfh.setSignature(ZipSignature.LOCAL_FILE);
         lfh.setFileName(getFileName());
+        // The ordinary ZIP32 fields are contiguous. Keep the new name and
+        // drop the input's extra data: the writer computes fresh alignment.
+        if (getClass() == LocalFileHeader.class && countBytes() >= OFFSET_fileName
+                && getInteger(OFFSET_compressed_size) != -1 && getInteger(OFFSET_size) != -1
+                && (dataDescriptor == null || (dataDescriptor.getCompressedSize() != 0xffffffffL
+                && dataDescriptor.getSize() != 0xffffffffL))
+                && hasDataDescriptor() == (dataDescriptor != null)) {
+            int end = dataDescriptor == null ? OFFSET_fileNameLength : OFFSET_crc;
+            System.arraycopy(getBytesInternal(), OFFSET_versionMadeBy, lfh.getBytesInternal(),
+                    OFFSET_versionMadeBy, end - OFFSET_versionMadeBy);
+            // setFileName always emits UTF-8, even for legacy input flags.
+            lfh.putBit(OFFSET_general_purpose + 1, 3, true);
+            if (dataDescriptor != null) lfh.dataDescriptor = dataDescriptor.copy();
+            return lfh;
+        }
         lfh.getGeneralPurposeFlag().setValue(getGeneralPurposeFlag().getValue());
         lfh.setCompressedSize(getCompressedSize());
         lfh.setSize(getSize());

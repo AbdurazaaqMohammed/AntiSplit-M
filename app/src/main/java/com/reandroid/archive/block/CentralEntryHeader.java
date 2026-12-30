@@ -21,6 +21,7 @@ import com.reandroid.utils.io.FilePermissions;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
@@ -213,6 +214,42 @@ public class CentralEntryHeader extends CommonHeader {
         return builder.toString();
     }
 
+
+    /** Reusable central record for writer-created UTF-8 headers without interceptors. */
+    public static final class DirectoryWriter {
+        private final byte[] record = new byte[OFFSET_fileName + 256];
+
+        public DirectoryWriter() {
+            putInteger(record, OFFSET_signature, ZipSignature.CENTRAL_FILE.getValue());
+            putShort(record, OFFSET_externalFileAttributes + 2, 0x81a4);
+        }
+
+        public void write(OutputStream out, LocalFileHeader local) throws IOException {
+            long offset = local.getFileOffset() - local.countBytes();
+            int length = local.getFileNameLength();
+            if (isZip64Value(offset) || local.isZip64() || !local.isUtf8()
+                    || local.getClass() != LocalFileHeader.class
+                    || length > record.length - OFFSET_fileName || local.getFileName().length() > length
+                    || local.countBytes() != local.getMinByteLength() + length + local.getExtraLength()) {
+                fromLocalFileHeader(local).writeBytes(out);
+                return;
+            }
+            // Version needed through name length have the same layout in both
+            // records. Local padding must not become central extra data.
+            byte[] bytes = local.getBytes();
+            System.arraycopy(bytes, 4, record, OFFSET_versionExtract, OFFSET_extraLength - OFFSET_versionExtract);
+            putShort(record, OFFSET_versionMadeBy, local.getVersionMadeBy());
+            putInteger(record, OFFSET_localRelativeOffset, (int) offset);
+            DataDescriptor descriptor = local.getDataDescriptor();
+            if (descriptor != null) {
+                putInteger(record, OFFSET_crc, (int) descriptor.getCrc());
+                putInteger(record, OFFSET_compressed_size, (int) descriptor.getCompressedSize());
+                putInteger(record, OFFSET_size, (int) descriptor.getSize());
+            }
+            System.arraycopy(bytes, local.getMinByteLength(), record, OFFSET_fileName, length);
+            out.write(record, 0, OFFSET_fileName + length);
+        }
+    }
 
     public static CentralEntryHeader fromLocalFileHeader(LocalFileHeader lfh){
         CentralEntryHeader ceh = new CentralEntryHeader();

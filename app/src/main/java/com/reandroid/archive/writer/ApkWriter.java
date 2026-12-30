@@ -84,9 +84,10 @@ public abstract class ApkWriter<T extends ZipOutput, OUT extends OutputSource> i
         endRecord.setNumberOfDirectories(count);
         endRecord.setTotalNumberOfDirectories(count);
         ZipOutput zipOutput = getZipOutput();
+        CentralEntryHeader.DirectoryWriter directory = new CentralEntryHeader.DirectoryWriter();
         for(int i = 0; i < count; i++){
             OUT outputSource = outputList[i];
-            outputSource.writeCEH(zipOutput);
+            outputSource.writeCEH(zipOutput, directory);
         }
         long cedLength = position() - offset;
         endRecord.setLengthOfCentralDirectory(cedLength);

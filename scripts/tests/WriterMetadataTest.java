@@ -1,5 +1,6 @@
 import com.reandroid.apk.UncompressedFiles;
 import com.reandroid.archive.*;
+import com.reandroid.utils.StringsUtil;
 import java.io.File;
 import java.util.Arrays;
 import java.util.zip.ZipEntry;
@@ -8,9 +9,27 @@ import java.util.zip.ZipEntry;
 public final class WriterMetadataTest {
     public static void main(String[] args) {
         entryOrder();
+        pathParts();
         aliases();
         compression();
         System.out.println("PASS all writer metadata checks");
+    }
+
+    private static void pathParts() {
+        for (String path : new String[]{null, "", "/", "//", "a", "a//", "//a", "//a///b/", "A/b/\u4e2d/\ud83d\ude03"}) {
+            for (boolean skip : new boolean[]{true, false}) {
+                String[] expected = StringsUtil.split(path, new char[]{'/'}, skip);
+                if (!Arrays.equals(expected, StringsUtil.split(path, '/', skip))) {
+                    throw new AssertionError("path parts: " + path);
+                }
+            }
+        }
+        String plain = "assets/icon.png";
+        if (StringsUtil.toLowercase(plain) != plain
+                || !"a/\u00c9/icon.png".equals(StringsUtil.toLowercase("A/\u00c9/Icon.PNG"))) {
+            throw new AssertionError("ASCII case folding");
+        }
+        System.out.println("PASS path segments, empty and repeated separators, ASCII case folding");
     }
 
     private static void aliases() {

@@ -309,26 +309,16 @@ public class StringsUtil {
         }
         String[] results = new String[count + 1];
         int index = 0;
-        StringBuilder builder = new StringBuilder();
-        boolean previousMatch = false;
-        int length = text.length();
-        for(int i = 0; i < length; i++){
-            char ch = text.charAt(i);
-            if(ch == search){
-                if(!previousMatch || !skipConsecutive){
-                    previousMatch = true;
-                    results[index] = builder.toString();
-                    builder = new StringBuilder();
-                    index++;
-                }
-            }else {
-                previousMatch = false;
-                builder.append(ch);
+        int start = 0;
+        int end;
+        while ((end = text.indexOf(search, start)) >= 0) {
+            results[index++] = text.substring(start, end);
+            start = end + 1;
+            if (skipConsecutive) {
+                while (start < text.length() && text.charAt(start) == search) start++;
             }
         }
-        if(index < results.length){
-            results[index] = builder.toString();
-        }
+        results[index] = text.substring(start);
         return results;
     }
 
@@ -544,21 +534,17 @@ public class StringsUtil {
         return (char) (i + 'A');
     }
     public static String toLowercase(String str){
-        char[] chars = str.toCharArray();
-        boolean changed = false;
-        for(int i = 0; i < chars.length; i++){
-            char ch = chars[i];
+        char[] chars = null;
+        for(int i = 0; i < str.length(); i++){
+            char ch = str.charAt(i);
             char lower = toLowercase(ch);
             if(ch == lower){
                 continue;
             }
+            if (chars == null) chars = str.toCharArray();
             chars[i] = lower;
-            changed = true;
         }
-        if(!changed){
-            return str;
-        }
-        return new String(chars);
+        return chars == null ? str : new String(chars);
     }
     public static char toLowercase(char ch){
         if(ch > 'Z' || ch < 'A'){
