@@ -39,6 +39,26 @@ not executable, and copied app code does not establish fixture installability.
 Every round checks DEX/native bytes and Android resource resolution outside
 timing, including distinct French values and default fallback for omitted IDs.
 
+## Compare resource-table work in one process
+
+Use the `assets` directory from a completed run. Replace `<GUID>` with the run ID.
+
+```powershell
+$assets = 'build/complete-benchmark/<GUID>/assets'
+$classes = 'app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes'
+$android = "$env:LOCALAPPDATA/Android/Sdk/platforms/android-28/android.jar"
+$out = 'build/paired-table'
+New-Item -ItemType Directory -Force $out | Out-Null
+javac -encoding UTF-8 -cp "$classes;$android" -d $out scripts/benchmarks/complete/BundleTableBench.java
+java -Xmx96m -cp "$out;$classes;$android" BundleTableBench $assets 12 30
+```
+
+The last two arguments are warmup pairs and measured pairs. Each pair runs
+both paths on fresh modules and alternates which path runs first. Timing starts
+after loading the manifests and ends after writing `resources.arsc` to memory.
+Every table must match the first table byte for byte. This test does not time
+archive extraction, writing the final APK, signing, or saving.
+
 ## Safety and limits
 
 The runner must restore the candidate APK and the original preferences before
@@ -104,3 +124,24 @@ staged preferences before replacement, and bounds bridge subprocess calls.
 Another attempt caught unnamed generated resources; fixture creation now
 checks serialized names and values before changing the installed app.
 Failed attempts are not included in the timing table.
+
+## Base-table reuse comparison (API 37)
+
+`BundleTableBench` ran both bundle paths on the same fixture in alternating
+order. Both produced identical 291,484-byte resource tables in every pair.
+
+| Platform | Warmup pairs | Measured pairs | Copy median | Reuse median | Faster with reuse |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| emulator-5554, x86_64 | 6 | 20 | 274.96 ms | 244.74 ms | 18/20 |
+| Host JVM, 96 MiB heap | 12 | 30 | 30.82 ms | 24.52 ms | 28/30 |
+
+The full merge-and-sign results varied. In the isolated debug run
+`d93e5b9130de422d88c0e7206b14bc52`, the two baseline process medians were
+670 and 917 ms. The candidate medians were 651 and 8,775 ms. The slower
+candidate process had two trials over 15 seconds. This run does not establish
+an overall speedup. All four representative APKs had identical SHA-256 hashes
+and passed signature and alignment checks.
+
+Local reports: `build/speed-ui/paired/{device,host}.log` and
+`build/complete-benchmark/d93e5b9130de422d88c0e7206b14bc52/`. The paired test
+used the APKs in that run's `assets` directory.

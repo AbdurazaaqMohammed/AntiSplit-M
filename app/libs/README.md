@@ -60,6 +60,12 @@ range. Existing app ZIP writer changes remain in place.
   if it has no launcher activity or resource table. The app Merger validates
   that there is exactly one non-split base before it calls the bundle merger.
   ApkModule.isBaseModule is unchanged for other callers.
+- `ApkBundle.mergeForWrite` transfers the parsed base table for a single
+  package without linked frameworks. Other tables use the copy path. The
+  writer refreshes the final table before serialization. The normal
+  `mergeModules` methods still copy and refresh the table before returning.
+- Split cleanup removes the `com.android.vending.splits` manifest declaration.
+  It keeps the resource IDs and XML file because other references can use them.
 - ApkModule.loadApkFile closes its archive if module or external-framework
   setup fails. Cleanup failures do not replace the original error.
 - ApkBundle.close attempts every module close after an I/O error, runtime

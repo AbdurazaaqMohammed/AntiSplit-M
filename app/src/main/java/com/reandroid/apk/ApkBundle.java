@@ -54,6 +54,13 @@ public class ApkBundle implements Closeable {
         return mergeModules(false);
     }
     public ApkModule mergeModules(boolean force) throws IOException {
+        return mergeModules(force, false);
+    }
+    /** Consumes the input modules. The APK writer refreshes the table after manifest cleanup. */
+    public ApkModule mergeForWrite(boolean force) throws IOException {
+        return mergeModules(force, true);
+    }
+    private ApkModule mergeModules(boolean force, boolean forWrite) throws IOException {
         List<ApkModule> moduleList=getApkModuleList();
         if(moduleList.size()==0){
             throw new FileNotFoundException("Nothing to merge, empty modules");
@@ -66,6 +73,18 @@ public class ApkBundle implements Closeable {
         ApkModule base=getBaseModule();
         if(base == null){
             base = getLargestTableModule();
+        } else if (forWrite && base.hasTableBlock()) {
+            // Transfer the parsed base instead of rebuilding its entire resource graph.
+            // Keep the copy path for package coalescing and external frameworks.
+            TableBlock table = base.getTableBlock();
+            if (table.getPackageArray().size() == 1 && !table.hasFramework()) {
+                base.setTableBlock(null);
+                result.setTableBlock(table);
+                // Appending split strings can invalidate the original sorted flags.
+                table.getStringPool().getHeaderBlock().setSorted(false);
+                table.getPackageArray().get(0).getSpecStringPool().getHeaderBlock().setSorted(false);
+                table.getPackageArray().get(0).getTypeStringPool().getHeaderBlock().setSorted(false);
+            }
         }
         result.merge(base, force);
         AndroidManifestBlockMerger manifestMerger = getManifestMerger();
@@ -110,7 +129,7 @@ public class ApkBundle implements Closeable {
         if(result.hasTableBlock()){
             TableBlock tableBlock=result.getTableBlock();
             tableBlock.sortPackages();
-            tableBlock.refresh();
+            if (!forWrite) tableBlock.refresh();
         }
         result.getZipEntryMap().autoSortApkFiles();
         return result;

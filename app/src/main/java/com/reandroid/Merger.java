@@ -35,21 +35,17 @@ import com.reandroid.apk.ApkModule;
 import com.reandroid.apkeditor.common.AndroidManifestHelper;
 import com.reandroid.app.AndroidManifest;
 import com.reandroid.archive.InputSource;
-import com.reandroid.archive.ZipEntryMap;
-import com.reandroid.arsc.chunk.TableBlock;
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock;
 import com.reandroid.arsc.chunk.xml.ResXmlAttribute;
 import com.reandroid.arsc.chunk.xml.ResXmlElement;
-import com.reandroid.arsc.container.SpecTypePair;
-import com.reandroid.arsc.model.ResourceEntry;
-import com.reandroid.arsc.value.Entry;
-import com.reandroid.arsc.value.ResValue;
 import com.reandroid.arsc.value.ValueType;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -117,7 +113,7 @@ public class Merger {
         Integer version = null;
         int versionMajor = 0;
         boolean base = false;
-        java.util.Set<String> splits = new java.util.HashSet<>();
+        Set<String> splits = new HashSet<>();
         for (ApkModule module : bundle.getApkModuleList()) {
             AndroidManifestBlock manifest = module.getAndroidManifest();
             if (manifest == null || manifest.getPackageName() == null)
@@ -176,34 +172,31 @@ public class Merger {
      * never silently lost.
      */
     private List<String> keepArchitectureSplit(List<String> entries, List<String> excludedSplits) {
-        if (excludedSplits == null)
-            return null;
+        if (excludedSplits == null || excludedSplits.isEmpty())
+            return excludedSplits;
+        Set<String> excluded = new HashSet<>(excludedSplits);
         List<String> archSplits = new ArrayList<>();
         for (String name : entries) {
-            if (DeviceSpecsUtil.isArchitecture(name))
-                archSplits.add(name);
+            if (!DeviceSpecsUtil.isArchitecture(name)) continue;
+            if (!excluded.contains(name)) return excludedSplits;
+            archSplits.add(name);
         }
         if (archSplits.isEmpty())
             return excludedSplits;
-        for (String split : archSplits) {
-            if (!excludedSplits.contains(split))
-                return excludedSplits;
-        }
         String keep = DeviceSpecsUtil.bestArchitectureSplit(archSplits);
         if (keep == null)
             return excludedSplits;
         String keepAbi = DeviceSpecsUtil.extractAbi(keep);
         logger.logMessage("Keeping architecture split for native libraries: " + keep);
-        List<String> result = new ArrayList<>(excludedSplits);
-        for (int i = result.size() - 1; i >= 0; i--) {
-            if (keepAbi.equals(DeviceSpecsUtil.extractAbi(result.get(i))))
-                result.remove(i);
+        List<String> result = new ArrayList<>(excludedSplits.size());
+        for (String name : excludedSplits) {
+            if (!keepAbi.equals(DeviceSpecsUtil.extractAbi(name))) result.add(name);
         }
         return result;
     }
 
     private File mergeAndSanitize(ApkBundle bundle, boolean force) throws Exception {
-        try (ApkModule mergedModule = bundle.mergeModules(!force)) {
+        try (ApkModule mergedModule = bundle.mergeForWrite(!force)) {
             ensureNativeLibraries(mergedModule, bundle);
             if (mergedModule.hasAndroidManifest())
                 sanitizeManifest(mergedModule);
@@ -332,64 +325,20 @@ public class Merger {
                 AndroidManifest.ID_isSplitRequired, logger,
                 AndroidManifest.NAME_isSplitRequired);
 
-        removeSplitMetadata(mergedModule, manifest);
+        removeSplitMetadata(manifest);
         manifest.refresh();
     }
 
-    private void removeSplitMetadata(ApkModule mergedModule, AndroidManifestBlock manifest) {
+    private void removeSplitMetadata(AndroidManifestBlock manifest) {
         ResXmlElement application = manifest.getApplicationElement();
         if (application == null)
             return;
 
-        boolean splitsRemoved = false;
         for (ResXmlElement meta : AndroidManifestHelper.listSplitRequired(application)) {
-            if (!splitsRemoved)
-                splitsRemoved = removeSplitMetadataEntry(mergedModule, meta);
             logger.logMessage("Removed-element : <" + meta.getName() + "> name=\""
                     + AndroidManifestBlock.getAndroidNameValue(meta) + "\"");
             application.remove(meta);
         }
-    }
-
-    private boolean removeSplitMetadataEntry(ApkModule mergedModule, ResXmlElement meta) {
-        ResXmlAttribute nameAttribute = meta.searchAttributeByResourceId(AndroidManifest.ID_name);
-        if (nameAttribute == null
-                || !"com.android.vending.splits".equals(nameAttribute.getValueAsString()))
-            return false;
-
-        ResXmlAttribute valueAttribute =
-                meta.searchAttributeByResourceId(AndroidManifest.ID_value);
-        if (valueAttribute == null)
-            valueAttribute = meta.searchAttributeByResourceId(AndroidManifest.ID_resource);
-        if (valueAttribute == null || valueAttribute.getValueType() != ValueType.REFERENCE
-                || !mergedModule.hasTableBlock())
-            return false;
-
-        TableBlock tableBlock = mergedModule.getTableBlock();
-        ResourceEntry resourceEntry = tableBlock.getResource(valueAttribute.getData());
-        if (resourceEntry == null)
-            return false;
-
-        ZipEntryMap zipEntryMap = mergedModule.getZipEntryMap();
-        for (Entry entry : resourceEntry) {
-            if (entry == null)
-                continue;
-            ResValue resValue = entry.getResValue();
-            if (resValue == null)
-                continue;
-            String path = resValue.getValueAsString();
-            if (path != null) {
-                logger.logMessage(resources.getString(R.string.removed_table_entry) + " " + path);
-                zipEntryMap.remove(path);
-            }
-            entry.setNull(true);
-            if (entry.getTypeBlock() != null) {
-                SpecTypePair specTypePair = entry.getTypeBlock().getParentSpecTypePair();
-                if (specTypePair != null)
-                    specTypePair.removeNullEntries(entry.getId());
-            }
-        }
-        return true;
     }
 
     private static String[] supportedAbis() {

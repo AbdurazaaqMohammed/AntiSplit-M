@@ -51,6 +51,19 @@ public final class ArchitectureFallbackTest {
         check("no entries", Collections.<String>emptyList(), list("config.en.apk"), list("config.en.apk"));
         check("empty exclusions", entries, Collections.<String>emptyList(), Collections.<String>emptyList());
         check("null exclusions", entries, null, null);
+        List<String> large = new ArrayList<String>() {
+            @Override public boolean contains(Object item) {
+                throw new AssertionError("Repeated linear search of exclusions");
+            }
+        };
+        List<String> retained = new ArrayList<>();
+        for (int i = 0; i < 1024; i++) {
+            large.add(i + "/config.arm64_v8a.apk");
+            String language = i + "/config.fr.apk";
+            large.add(language);
+            retained.add(language);
+        }
+        check("2048 interleaved exclusions without linear membership scans", large, large, retained);
         System.out.println("PASS ArchitectureFallbackTest checks=" + checks + " preferredAbi=" + preferred);
     }
 
