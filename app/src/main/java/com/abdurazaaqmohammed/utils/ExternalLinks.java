@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.widget.Toast;
 
 import com.abdurazaaqmohammed.AntiSplit.R;
 
@@ -13,8 +12,8 @@ public final class ExternalLinks {
     }
 
     public static void open(Context context, Uri uri) {
-        launch(uri, context::startActivity, () -> Toast.makeText(context,
-                R.string.link_open_failed, Toast.LENGTH_SHORT).show());
+        launch(uri, context::startActivity,
+                () -> UiFeedback.show(context, R.string.link_open_failed));
     }
 
     static boolean launch(Uri uri, Launcher launcher, Runnable failure) {

@@ -172,7 +172,8 @@ public class Merger {
      * Native libraries live exclusively in the architecture split. If all ABI
      * splits were deselected, the merged APK would have no lib/ directory and the
      * app would crash at runtime with "couldn't find DSO to load". Re-include the
-     * best matching ABI split so native code is never silently lost.
+     * best matching ABI's splits, including feature modules, so native code is
+     * never silently lost.
      */
     private List<String> keepArchitectureSplit(List<String> entries, List<String> excludedSplits) {
         if (excludedSplits == null)
@@ -191,9 +192,13 @@ public class Merger {
         String keep = DeviceSpecsUtil.bestArchitectureSplit(archSplits);
         if (keep == null)
             return excludedSplits;
+        String keepAbi = DeviceSpecsUtil.extractAbi(keep);
         logger.logMessage("Keeping architecture split for native libraries: " + keep);
         List<String> result = new ArrayList<>(excludedSplits);
-        result.remove(keep);
+        for (int i = result.size() - 1; i >= 0; i--) {
+            if (keepAbi.equals(DeviceSpecsUtil.extractAbi(result.get(i))))
+                result.remove(i);
+        }
         return result;
     }
 
@@ -241,8 +246,7 @@ public class Merger {
         } catch (Exception e) {
             if (Thread.currentThread().isInterrupted()) return null;
             logger.logMessage(R.string.sign_failed);
-            activity.runOnUiThread(() -> android.widget.Toast.makeText(activity,
-                    R.string.sign_failed, android.widget.Toast.LENGTH_LONG).show());
+            com.abdurazaaqmohammed.utils.UiFeedback.show(activity, R.string.sign_failed);
             logger.logMessage(e.toString());
             signedApk.delete();
             return unsignedApk;

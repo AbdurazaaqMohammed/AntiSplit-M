@@ -14,6 +14,26 @@ They require a JDK, SDK platform 36, and build-tools 36.0.0. `-SkipBuild` uses
 the existing debug APK and its compiled Java classes. Run a build first after
 production-code changes.
 
+## Material feedback and ABI fallback
+
+```powershell
+& ./scripts/tests/android/run-merge-regression.ps1 -SkipBuild -TestMode UiFeedback
+& ./scripts/tests/android/run-architecture-regression.ps1
+```
+
+The `UiFeedback` mode checks attached Snackbar text in the activity, settings,
+and a tracked Material dialog. It checks the selected theme description and
+long-press help for all four themes without changing the selection. It also
+checks that finished or destroyed owners do not access a window. The merge
+runner installs the debug APK. Its signer must match the installed app. Do not
+uninstall an existing app or clear its data to bypass a signer mismatch.
+
+The architecture runner does not install an app or change preferences. It uses
+`app_process` to check that ABI fallback restores base and feature splits for
+the preferred ABI. It also checks aliases, nested paths, duplicate exclusions,
+unchanged selections, and input-list ownership. Reports are under
+`build/architecture-regression/<GUID>/`.
+
 ## Input ownership
 
 The input script runs standalone tests with `app_process`. It generates its own

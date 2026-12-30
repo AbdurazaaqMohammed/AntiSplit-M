@@ -62,6 +62,8 @@ range. Existing app ZIP writer changes remain in place.
   ApkModule.isBaseModule is unchanged for other callers.
 - ApkModule.loadApkFile closes its archive if module or external-framework
   setup fails. Cleanup failures do not replace the original error.
+- ApkBundle.close attempts every module close after an I/O error, runtime
+  exception, or error. It clears ownership and preserves the first failure.
 
 ## APKEditor comparison
 

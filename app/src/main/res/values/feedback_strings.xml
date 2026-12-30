@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="theme_light_description">Light: Use a light background.</string>
+    <string name="theme_dark_description">Dark: Use a dark background.</string>
+    <string name="theme_black_description">Black: Use a black background.</string>
+    <string name="theme_system_description">System: Follow your device theme.</string>
+</resources>

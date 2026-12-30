@@ -11,7 +11,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.view.View;
 import android.widget.TextView;
-import android.widget.Toast;
+import com.abdurazaaqmohammed.utils.UiFeedback;
 
 import androidx.appcompat.app.AlertDialog;
 
@@ -146,7 +146,7 @@ public final class ErrorReporter {
                 return;
             errorField.setVisibility(View.VISIBLE);
             errorField.setText(message);
-            Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
+            UiFeedback.show(activity, message);
         });
     }
 
@@ -221,11 +221,11 @@ public final class ErrorReporter {
             if (generation != reportGeneration.get()
                     || activity.isFinishing() || activity.isDestroyed())
                 return;
-            new MaterialAlertDialogBuilder(activity)
+            UiFeedback.track(new MaterialAlertDialogBuilder(activity)
                     .setTitle(R.string.out_of_memory_title)
                     .setMessage(R.string.out_of_memory_message)
                     .setPositiveButton(android.R.string.ok, null)
-                    .show();
+                    .show());
         });
     }
 
@@ -235,6 +235,6 @@ public final class ErrorReporter {
         if (clipboard == null)
             return;
         clipboard.setPrimaryClip(ClipData.newPlainText("log", text));
-        Toast.makeText(activity, R.string.copied_log, Toast.LENGTH_SHORT).show();
+        UiFeedback.show(activity, R.string.copied_log);
     }
 }

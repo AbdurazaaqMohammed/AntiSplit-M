@@ -24,6 +24,7 @@ import com.abdurazaaqmohammed.AntiSplit.R;
 import com.abdurazaaqmohammed.utils.ExternalLinks;
 import com.abdurazaaqmohammed.utils.FileUtils;
 import com.abdurazaaqmohammed.utils.UpdateUtil;
+import com.abdurazaaqmohammed.utils.UiFeedback;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -119,10 +120,10 @@ public final class SettingsSheet {
                 libsContainer.addView(row);
             }
 
-            new MaterialAlertDialogBuilder(activity)
+            UiFeedback.track(new MaterialAlertDialogBuilder(activity)
                     .setPositiveButton(activity.getString(R.string.close), null)
                     .setView(aboutView)
-                    .show();
+                    .show());
         });
         DialogStyler.show(activity, dialog);
     }
@@ -138,13 +139,13 @@ public final class SettingsSheet {
             //license.replaceFirst("[<\\[](?:yyyy|year)[]>]\\s+[\\[<]name of (?:author|copyright owner)[>\\]]", copyright[which])).
         } catch (Exception ignored) {
         }
-        new MaterialAlertDialogBuilder(activity)
+        UiFeedback.track(new MaterialAlertDialogBuilder(activity)
                 .setTitle(lib.name)
                 .setMessage(message)
                 .setPositiveButton(activity.getString(R.string.github), (dialog, which) ->
                         ExternalLinks.open(activity, Uri.parse(lib.url)))
                 .setNegativeButton(activity.getString(R.string.close), null)
-                .show();
+                .show());
     }
 
     public static final class AboutLibrary {
@@ -170,10 +171,29 @@ public final class SettingsSheet {
     }
     private void setupTheme(ScrollView content, AlertDialog dialog) {
         MaterialButtonToggleGroup themeButtons = content.findViewById(R.id.themeToggleGroup);
+        int[] buttons = { R.id.lightThemeButton, R.id.darkThemeButton,
+                R.id.blackThemeButton, R.id.systemThemeButton };
+        int[] descriptions = { R.string.theme_light_description, R.string.theme_dark_description,
+                R.string.theme_black_description, R.string.theme_system_description };
+        TextView description = content.findViewById(R.id.themeDescription);
+        for (int i = 0; i < buttons.length; i++) {
+            View button = content.findViewById(buttons[i]);
+            int message = descriptions[i];
+            button.setOnLongClickListener(v -> {
+                UiFeedback.show(activity, message);
+                return true;
+            });
+        }
         themeButtons.check(settings.systemTheme ? R.id.systemThemeButton
                 : settings.theme == R.style.Theme_MyApp_Light ? R.id.lightThemeButton
                 : settings.theme == R.style.Theme_MyApp_Dark ? R.id.darkThemeButton
                 : R.id.blackThemeButton);
+        for (int i = 0; i < buttons.length; i++) {
+            if (buttons[i] == themeButtons.getCheckedButtonId()) {
+                description.setText(descriptions[i]);
+                break;
+            }
+        }
 
         themeButtons.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
             if (!isChecked)

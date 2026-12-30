@@ -23,7 +23,7 @@ import android.os.Looper;
 import android.view.View;
 import android.view.Window;
 import android.widget.TextView;
-import android.widget.Toast;
+import com.abdurazaaqmohammed.utils.UiFeedback;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -299,7 +299,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
         try {
             startActivityForResult(intent, REQUEST_OPEN_ARCHIVE);
         } catch (ActivityNotFoundException | SecurityException e) {
-            Toast.makeText(this, R.string.no_archive_picker, Toast.LENGTH_LONG).show();
+            UiFeedback.show(this, R.string.no_archive_picker);
         }
     }
 
@@ -350,7 +350,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
     }
 
     private void showInvalidFile() {
-        Toast.makeText(this, R.string.invalid_file, Toast.LENGTH_LONG).show();
+        UiFeedback.show(this, R.string.invalid_file);
     }
 
     private void startArchiveMerge(Uri archiveUri) {
@@ -544,7 +544,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
         if (FileUtils.hasStoragePermission(this))
             return;
 
-        Toast.makeText(this, rss.getString(R.string.grant_storage), Toast.LENGTH_LONG).show();
+        UiFeedback.show(this, rss.getString(R.string.grant_storage));
         if (LegacyUtils.supportsWriteExternalStorage) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
                 requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
@@ -555,7 +555,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
         if (!StoragePermissionRequest.launch(getPackageName(), requestCode,
                 this::startActivityForResult)) {
             handlePermissionResult(requestCode, false);
-            Toast.makeText(this, R.string.grant_storage, Toast.LENGTH_LONG).show();
+            UiFeedback.show(this, R.string.grant_storage);
         }
     }
 
@@ -589,7 +589,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
 
     @Override
     public void failed() {
-        Toast.makeText(this, R.string.update_download_failed, Toast.LENGTH_SHORT).show();
+        UiFeedback.show(this, R.string.update_download_failed);
     }
 
     private void reconcileUpdate() {
@@ -814,7 +814,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
     }
 
     void reportError(CharSequence message) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        UiFeedback.show(this, message);
     }
 
     public AppSettings getSettings() {

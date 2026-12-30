@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.widget.Toast;
 
 import com.abdurazaaqmohammed.AntiSplit.R;
 
@@ -17,7 +16,7 @@ public class InstallUtil {
         try {
             context.startActivity(intent);
         } catch (SecurityException denied) {
-            Toast.makeText(context, R.string.install_failed, Toast.LENGTH_LONG).show();
+            UiFeedback.show(context, R.string.install_failed);
         } catch (ActivityNotFoundException firstError) {
             try {
                 context.startActivity(new Intent(Intent.ACTION_VIEW)
@@ -26,7 +25,7 @@ public class InstallUtil {
                         .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             } catch (Exception secondError) {
-                Toast.makeText(context, R.string.install_failed, Toast.LENGTH_LONG).show();
+                UiFeedback.show(context, R.string.install_failed);
             }
         }
     }

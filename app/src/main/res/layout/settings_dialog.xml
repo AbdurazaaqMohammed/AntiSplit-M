@@ -74,6 +74,16 @@
                 app:tooltipText="@string/system_theme" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/themeDescription"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:accessibilityLiveRegion="polite"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"

@@ -8,7 +8,6 @@ import android.net.Uri;
 import android.os.Environment;
 import android.text.Html;
 import android.text.TextUtils;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
@@ -57,8 +56,7 @@ public class UpdateUtil {
                 ReleaseInfo release = fetchLatestRelease();
                 if (!isNewerVersion(AppVersion.name(activity), release.version)) {
                     if (manualCheck)
-                        activity.runOnUiThread(() -> Toast.makeText(activity,
-                                R.string.no_update_found, Toast.LENGTH_SHORT).show());
+                        UiFeedback.show(activity, R.string.no_update_found);
                     return;
                 }
                 if (!manualCheck
@@ -69,8 +67,7 @@ public class UpdateUtil {
                 activity.getHandler().post(() -> showUpdateDialog(activity, release, resources));
             } catch (Exception e) {
                 if (manualCheck)
-                    activity.runOnUiThread(() -> Toast.makeText(activity,
-                            R.string.update_check_failed, Toast.LENGTH_SHORT).show());
+                    UiFeedback.show(activity, R.string.update_check_failed);
             }
         });
     }

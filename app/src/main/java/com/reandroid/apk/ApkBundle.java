@@ -224,17 +224,22 @@ public class ApkBundle implements Closeable {
     }
     @Override
     public void close() throws IOException {
-        IOException failure = null;
-        for(ApkModule module : mModulesMap.values()) {
-            try {
-                module.close();
-            } catch (IOException error) {
-                if (failure == null) failure = error;
-                else if (failure != error) failure.addSuppressed(error);
+        Throwable failure = null;
+        try {
+            for(ApkModule module : mModulesMap.values()) {
+                try {
+                    module.close();
+                } catch (IOException | RuntimeException | Error error) {
+                    if (failure == null) failure = error;
+                    else if (failure != error) failure.addSuppressed(error);
+                }
             }
+        } finally {
+            mModulesMap.clear();
         }
-        mModulesMap.clear();
-        if (failure != null) throw failure;
+        if (failure instanceof IOException) throw (IOException) failure;
+        if (failure instanceof RuntimeException) throw (RuntimeException) failure;
+        if (failure instanceof Error) throw (Error) failure;
     }
     public void setAPKLogger(APKLogger logger) {
         this.apkLogger = logger;

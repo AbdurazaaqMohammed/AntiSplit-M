@@ -6,6 +6,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 
 import androidx.appcompat.app.AlertDialog;
+import com.abdurazaaqmohammed.utils.UiFeedback;
 
 public final class DialogStyler {
 
@@ -30,6 +31,7 @@ public final class DialogStyler {
         try {
             if (!dialog.isShowing())
                 dialog.show();
+            UiFeedback.track(dialog);
         } catch (Exception e) {
             return;
         }

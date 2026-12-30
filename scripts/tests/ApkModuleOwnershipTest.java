@@ -1,6 +1,8 @@
 import com.reandroid.apk.APKLogger;
 import com.reandroid.apk.ApkModule;
+import com.reandroid.apk.ApkBundle;
 import com.reandroid.archive.ArchiveFile;
+import com.reandroid.archive.ZipEntryMap;
 
 import java.io.File;
 import java.io.IOException;
@@ -32,6 +34,7 @@ public class ApkModuleOwnershipTest {
             System.out.println("Open handles/descriptors: before=" + before + ", after=" + after);
             check(after <= before + 8, "failed setup leaked handles (192 attempted loads)");
             suppressedCleanup(apk);
+            bundleCleanup();
             System.out.println("PASS: " + checks + " checks");
         } finally {
             // Delete only files created by this test. Deletion is not the leak oracle.
@@ -125,6 +128,40 @@ public class ApkModuleOwnershipTest {
                     && original.getSuppressed()[0] == closeFailure, "suppress cleanup failure");
             check(!archive.getZipInput().isOpen(), "cleanup closes test archive");
         }
+    }
+
+    private static void bundleCleanup() throws Exception {
+        Throwable[] firstFailures = {new IOException("bundle IO"),
+                new IllegalStateException("bundle runtime"), new AssertionError("bundle error")};
+        for (Throwable first : firstFailures) {
+            ApkBundle bundle = new ApkBundle();
+            int[] attempts = {0};
+            Throwable later = new IOException("later cleanup");
+            for (int i = 0; i < 3; i++) {
+                bundle.addModule(new ApkModule("cleanup_" + i, new ZipEntryMap()) {
+                    public void close() throws IOException {
+                        int attempt = attempts[0]++;
+                        // Use invocation order, not HashMap iteration order.
+                        Throwable failure = attempt == 0 ? first : attempt == 1 ? later : first;
+                        if (failure instanceof IOException) throw (IOException) failure;
+                        if (failure instanceof RuntimeException) throw (RuntimeException) failure;
+                        throw (Error) failure;
+                    }
+                });
+            }
+            Throwable actual = null;
+            try { bundle.close(); } catch (IOException | RuntimeException | Error failure) { actual = failure; }
+            check(actual == first, "bundle preserves first cleanup throwable and type");
+            check(attempts[0] == 3, "bundle attempts every module close");
+            check(first.getSuppressed().length == 1 && first.getSuppressed()[0] == later,
+                    "bundle suppresses later failures without self-suppression");
+            check(bundle.countModules() == 0, "bundle clears ownership after failed close");
+            bundle.close();
+            check(attempts[0] == 3, "bundle repeated close does not close modules again");
+        }
+        ApkBundle empty = new ApkBundle();
+        empty.close();
+        check(empty.countModules() == 0, "empty bundle close succeeds");
     }
 
     private static long openHandles() throws Exception {
