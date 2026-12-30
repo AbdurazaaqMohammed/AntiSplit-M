@@ -7,9 +7,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
@@ -67,11 +69,12 @@ public final class SplitArchive implements Closeable {
     }
 
     public void extract(File directory, List<String> excluded) throws IOException {
+        Set<String> exclusions = excluded == null ? null : new HashSet<>(excluded);
         byte[] buffer = new byte[64 * 1024];
         int count = 0;
         long available = directory.getUsableSpace();
         for (ZipEntry entry : splits.values()) {
-            if (excluded != null && excluded.contains(entry.getName()))
+            if (exclusions != null && exclusions.contains(entry.getName()))
                 continue;
             if (entry.getSize() > available)
                 throw new Failure(Problem.STORAGE);

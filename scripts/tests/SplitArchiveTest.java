@@ -7,6 +7,8 @@ import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.AbstractList;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -28,6 +30,7 @@ public final class SplitArchiveTest {
             run("nested, uppercase, stored/deflated, same leaf, safe paths", SplitArchiveTest::entries);
             run("exact-path exclusions", SplitArchiveTest::exclusions);
             run("all excluded", SplitArchiveTest::allExcluded);
+            run("2048 exclusions use one snapshot", SplitArchiveTest::countedExclusions);
             run("cancel removes incomplete module", SplitArchiveTest::cancelled);
             run("malformed stored CRC", () -> malformedCrc(ZipEntry.STORED));
             run("malformed deflated CRC", () -> malformedCrc(ZipEntry.DEFLATED));
@@ -89,6 +92,52 @@ public final class SplitArchiveTest {
             archive.extract(none.toFile(), Collections.emptyList());
         }
         checkFiles(none, 11, 23, 37);
+        List<String> mutable = new ArrayList<>(Arrays.asList("FIRST/base.apk", "second\\base.apk",
+                "base.apk", "third.apk", null, "first/base.apk", "first/base.apk"));
+        List<String> original = new ArrayList<>(mutable);
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            Path exact = output("mutable-exclusions-out");
+            archive.extract(exact.toFile(), mutable);
+            checkFiles(exact, 23, 37);
+            check(mutable.equals(original), "exclusion input modified");
+            mutable.clear();
+            mutable.add("second/base.apk");
+            Path changed = output("changed-exclusions-out");
+            archive.extract(changed.toFile(), mutable);
+            checkFiles(changed, 11, 37);
+            check(mutable.equals(Collections.singletonList("second/base.apk")), "mutable input modified");
+        }
+    }
+
+    private static final class CountingExclusions extends AbstractList<String> {
+        private final List<String> names;
+        int reads;
+        int containsCalls;
+
+        CountingExclusions(List<String> names) { this.names = new ArrayList<>(names); }
+        @Override public int size() { return names.size(); }
+        @Override public String get(int index) { reads++; return names.get(index); }
+        @Override public boolean contains(Object name) {
+            containsCalls++;
+            return super.contains(name);
+        }
+    }
+
+    private static void countedExclusions() throws Exception {
+        Path zip = countedArchive("excluded-2048.zip", 2048);
+        Path output = output("excluded-2048-out");
+        try (SplitArchive archive = new SplitArchive(zip.toFile())) {
+            List<String> original = archive.names();
+            CountingExclusions excluded = new CountingExclusions(original);
+            expectProblem(SplitArchive.Problem.NO_SELECTION,
+                    () -> archive.extract(output.toFile(), excluded));
+            checkFiles(output);
+            System.out.println("  exclusions: contains=" + excluded.containsCalls + ", reads=" + excluded.reads);
+            check(excluded.containsCalls == 0, "per-entry original list contains: " + excluded.containsCalls);
+            check(excluded.reads == 2048, "exclusion list must be copied once: " + excluded.reads);
+            check(excluded.names.equals(original), "counting exclusion input modified");
+            check(archive.names().equals(original), "archive names modified");
+        }
     }
 
     private static void allExcluded() throws Exception {

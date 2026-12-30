@@ -573,6 +573,12 @@ every merged app or device.
 
 ## Archive entry boundaries
 
+Extraction takes one exclusion-list snapshot per call. It uses exact,
+case-sensitive full paths and does not change the caller's list. The host test
+checks 2,048 excluded entries without repeated searches of the original list.
+See [exclusion lookup checks](EXCLUSION_LOOKUP_RESULTS.md) for commands and
+recorded results. Lookup counts do not measure end-to-end merge speed.
+
 `SplitArchiveTest` accepts exactly 2,048 APK entries and rejects 2,049. Non-APK
 entries do not count toward the limit. Generated duplicate-name ZIPs must fail
 before extraction. Repeated failure checks also remove their own fixtures;
