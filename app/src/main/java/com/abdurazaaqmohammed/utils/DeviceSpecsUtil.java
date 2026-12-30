@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class DeviceSpecsUtil {
@@ -44,6 +45,12 @@ public class DeviceSpecsUtil {
             new HashSet<>(Arrays.asList(Locale.getISOLanguages()));
     private static final Pattern CONFIG_PREFIX = Pattern.compile(
             "^(?:base[._-](?:config[._-])?|config[._-]|split[._-](?:config[._-])?)");
+    private static final Pattern BCP47_LANGUAGE = Pattern.compile(
+            "b\\+([a-z]{2,3})(?:\\+[a-z]{4})?(?:\\+(?:[a-z]{2}|[0-9]{3}))?");
+    private static final Pattern LEGACY_LANGUAGE = Pattern.compile(
+            "([a-z]{2,3})(?:[-_]r(?:[a-z]{2}|[0-9]{3}))?");
+    private static final Pattern BASE_LANGUAGE = Pattern.compile(
+            "[a-z]{2,3}(?:[_-][a-z]{2,4}|[_-]\\d{3})?");
 
     private SplitArchive cachedArchive;
     private Uri cachedArchiveUri;
@@ -95,16 +102,10 @@ public class DeviceSpecsUtil {
             for (String split : splits) {
                 if (isBaseApk(split)) bases.add(split);
                 String qualifier = configurationQualifier(split);
-                String splitAbi = null;
-                for (int i = 0; qualifier != null && i < KNOWN_ABIS.length; i++) {
-                    if (compactAbi(qualifier).equals(COMPACT_ABIS[i])) {
-                        splitAbi = KNOWN_ABIS[i];
-                        break;
-                    }
-                }
-                if (splitAbi != null) {
+                String compact = compactAbi(qualifier);
+                if (!compact.isEmpty() && isKnownCompactAbi(compact)) {
                     allAbis.add(split);
-                    if (compactAbi(splitAbi).equals(deviceAbi)) architectures.add(split);
+                    if (compact.equals(deviceAbi)) architectures.add(split);
                     continue;
                 }
                 int rank = qualifier == null ? -1 : densityRank(qualifier);
@@ -161,20 +162,16 @@ public class DeviceSpecsUtil {
     private static String configurationQualifier(String split) {
         String name = leaf(split).toLowerCase(Locale.ROOT);
         if (name.endsWith(".apk")) name = name.substring(0, name.length() - 4);
-        java.util.regex.Matcher prefix = CONFIG_PREFIX.matcher(name);
+        Matcher prefix = CONFIG_PREFIX.matcher(name);
         return prefix.find() ? name.substring(prefix.end()) : null;
     }
 
     private static String configurationLanguage(String qualifier) {
         if (qualifier == null) return null;
-        String language;
-        if (qualifier.matches("b\\+[a-z]{2,3}(?:\\+[a-z]{4})?(?:\\+(?:[a-z]{2}|[0-9]{3}))?")) {
-            language = qualifier.split("\\+")[1];
-        } else if (qualifier.matches("[a-z]{2,3}(?:[-_]r(?:[a-z]{2}|[0-9]{3}))?")) {
-            language = qualifier.split("[-_]")[0];
-        } else {
-            return null;
-        }
+        Pattern pattern = qualifier.startsWith("b+") ? BCP47_LANGUAGE : LEGACY_LANGUAGE;
+        Matcher match = pattern.matcher(qualifier);
+        if (!match.matches()) return null;
+        String language = match.group(1);
         return ISO_LANGUAGES.contains(language) ? language : null;
     }
 
@@ -250,11 +247,19 @@ public class DeviceSpecsUtil {
         return null;
     }
 
+    private static boolean isKnownCompactAbi(String compact) {
+        for (String knownAbi : COMPACT_ABIS)
+            if (compact.equals(knownAbi)) return true;
+        return false;
+    }
+
     private static String compactAbi(String value) {
         if (value == null)
             return "";
         StringBuilder builder = new StringBuilder(value.length());
-        for (char c : value.toLowerCase(Locale.ROOT).toCharArray()) {
+        String lower = value.toLowerCase(Locale.ROOT);
+        for (int i = 0; i < lower.length(); i++) {
+            char c = lower.charAt(i);
             if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
                 builder.append(c);
         }
@@ -292,7 +297,7 @@ public class DeviceSpecsUtil {
     }
 
     private static boolean isLanguageQualifier(String value) {
-        return value.matches("[a-z]{2,3}([_-][a-z]{2,4}|[_-]\\d{3})?");
+        return BASE_LANGUAGE.matcher(value).matches();
     }
 
     private static String primaryAbi() {

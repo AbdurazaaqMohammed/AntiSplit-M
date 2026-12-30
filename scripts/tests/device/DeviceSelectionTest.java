@@ -34,6 +34,20 @@ public final class DeviceSelectionTest {
         check(matches.density("base-hdpi.apk") && matches.density("en/config.xxhdpi.apk"), "density");
         System.out.println("PASS exact ABI, density, locale and nested paths");
 
+        List<String> regional = Arrays.asList("config.b+es+Latn+MX.apk", "config.b+es+419.apk",
+                "config.es_rMX.apk", "config.es-r419.apk");
+        List<String> malformed = Arrays.asList("config.b+es+MX+Latn.apk", "config.es-419.apk",
+                "config.es_rMX-extra.apk", "config.b+zz+Latn+MX.apk");
+        List<String> locales = new ArrayList<>(regional);
+        locales.addAll(malformed);
+        matches = new DeviceSpecsUtil.Selection(locales, "x86", "hdpi", "es");
+        DeviceSpecsUtil.Selection other = new DeviceSpecsUtil.Selection(locales, "x86", "hdpi", "en");
+        for (String name : regional)
+            check(matches.language(name) && !other.includes(name), "regional language: " + name);
+        for (String name : malformed)
+            check(!matches.language(name) && other.includes(name), "unknown qualifier: " + name);
+        System.out.println("PASS BCP47 and legacy regions, malformed and unknown qualifiers");
+
         List<String> features = Arrays.asList("split_feature_camera.apk", "config.unknown.apk",
                 "split_feature_x86.apk", "split_feature_en.apk", "split_feature_hdpi.apk",
                 "config.camera_x86.apk", "config.camera-en.apk", "config.camera-hdpi.apk",
