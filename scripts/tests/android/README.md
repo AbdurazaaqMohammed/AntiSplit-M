@@ -824,3 +824,16 @@ different actual filename.
 Missing-source preservation, exact bytes, close-failure handling, and descriptor
 closure remain checked. Preferences were restored exactly and test packages
 were removed. This does not make document-provider writes transactional.
+
+### Provider failure and retry coverage
+
+`build/session-reliability/uri-provider-failures-device.log` records six URI-save
+scenarios passing on API 31 `emulator-5554`: missing source, successful copy,
+destination close failure, destination open failure, flush failure, and a
+successful retry of the same result. A retry clears only that result's failure.
+An independent result's failure remains unchanged.
+
+The checks inspect source descriptors, destination closure, exact bytes, and
+shared-worker progress without querying metadata. The open-failure case leaves
+the destination sentinel unchanged. Preferences were restored exactly, storage
+access returned to `default`, and temporary test packages were removed.

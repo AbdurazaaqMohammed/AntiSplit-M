@@ -46,16 +46,20 @@ public final class UriSaveTest {
     }
     private static Object field(Object target, String name) throws Exception { return member(target, name).get(target); }
 
+    private enum Mode { SUCCESS, OPEN_FAILURE, FLUSH_FAILURE, CLOSE_FAILURE }
+
     private static final class Provider extends ContentProvider {
         final File target;
-        final boolean failClose;
+        final Mode failureMode;
         volatile int opens;
         volatile int closes;
         volatile int queries;
         final CountDownLatch metadataRelease = new CountDownLatch(1);
         volatile ParcelFileDescriptor descriptor;
         final IOException closeFailure = new IOException("Injected destination close failure");
-        Provider(File target, boolean failClose) { this.target = target; this.failClose = failClose; }
+        final IOException flushFailure = new IOException("Injected destination flush failure");
+        final java.io.FileNotFoundException openFailure = new java.io.FileNotFoundException("Injected destination open failure");
+        Provider(File target, Mode mode) { this.target = target; this.failureMode = mode; }
         @Override public boolean onCreate() { return true; }
         @Override public String getType(Uri uri) { return "application/vnd.android.package-archive"; }
         @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
@@ -74,6 +78,7 @@ public final class UriSaveTest {
         @Override public AssetFileDescriptor openAssetFile(Uri uri, String mode) throws java.io.FileNotFoundException {
             if (!"wt".equals(mode)) throw new AssertionError("Unexpected write mode");
             opens++;
+            if (failureMode == Mode.OPEN_FAILURE) throw openFailure;
             descriptor = ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_WRITE_ONLY
                     | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE);
             return new AssetFileDescriptor(descriptor, 0, AssetFileDescriptor.UNKNOWN_LENGTH) {
@@ -82,9 +87,13 @@ public final class UriSaveTest {
                     // stream instead bounds writes by getLength(), which is zero
                     // immediately after truncation. Match the framework factory.
                     return new ParcelFileDescriptor.AutoCloseOutputStream(getParcelFileDescriptor()) {
+                        @Override public void flush() throws IOException {
+                            if (failureMode == Mode.FLUSH_FAILURE) throw flushFailure;
+                            super.flush();
+                        }
                         @Override public void close() throws IOException {
                             try { super.close(); } finally { closes++; }
-                            if (failClose) throw closeFailure;
+                            if (failureMode == Mode.CLOSE_FAILURE) throw closeFailure;
                         }
                     };
                 }
@@ -118,19 +127,28 @@ public final class UriSaveTest {
             opConstructor.setAccessible(true);
             Method write = saveType.getDeclaredMethod("writeUri", Context.class, stateType, opType, Uri.class);
             write.setAccessible(true);
-            for (int scenario = 0; scenario < 3; scenario++) {
+            Object retryState = stateType.getConstructor().newInstance();
+            Object retryApk = apkConstructor.newInstance(source, Uri.fromFile(source), "source.apk", Collections.emptyList());
+            Object independentApk = apkConstructor.newInstance(source, Uri.fromFile(source), "other.apk", Collections.emptyList());
+            IOException independentFailure = new IOException("Independent test failure");
+            main(instrumentation, () -> ((Map<Object, Throwable>) field(retryState, "saveFailures"))
+                    .put(independentApk, independentFailure));
+            for (int scenario = 0; scenario < 6; scenario++) {
                 final int test = scenario;
                 java.nio.file.Files.write(target.toPath(), sentinel);
-                Provider provider = new Provider(target, test == 2);
+                Provider provider = new Provider(target, test == 2 ? Mode.CLOSE_FAILURE
+                        : test == 3 ? Mode.OPEN_FAILURE : test == 4 ? Mode.FLUSH_FAILURE : Mode.SUCCESS);
                 try {
                 ContentResolver resolver = ContentResolver.wrap(provider);
                 Context context = new ContextWrapper(activity.getApplicationContext()) {
                     @Override public ContentResolver getContentResolver() { return resolver; }
                     @Override public Context getApplicationContext() { return this; }
                 };
-                Object state = stateType.getConstructor().newInstance();
+                Object state = test == 3 || test == 5 ? retryState : stateType.getConstructor().newInstance();
                 File input = test == 0 ? new File(root, "missing.apk") : source;
-                Object apk = apkConstructor.newInstance(input, Uri.fromFile(input), "source.apk", Collections.emptyList());
+                Object apk = test == 3 || test == 5 ? retryApk
+                        : apkConstructor.newInstance(input, Uri.fromFile(input), "source.apk", Collections.emptyList());
+                assertSourceClosed(source);
                 Object operation = opConstructor.newInstance(apk);
                 main(instrumentation, () -> {
                     member(state, "activeSave").set(state, operation);
@@ -156,23 +174,29 @@ public final class UriSaveTest {
                 main(instrumentation, () -> {
                     Map<Object, Throwable> failures = (Map<Object, Throwable>) field(state, "saveFailures");
                     Map<Object, String> saved = (Map<Object, String>) field(field(state, "results"), "savedNames");
-                    if (test == 1) {
-                        if (!failures.isEmpty() || !"source.apk".equals(saved.get(apk)) || saved.size() != 1)
+                    if (test == 1 || test == 5) {
+                        if (failures.containsKey(apk) || failures.size() != (test == 5 ? 1 : 0)
+                                || !"source.apk".equals(saved.get(apk)) || saved.size() != 1)
                             throw new AssertionError("Readable source not saved with exact identity/name");
                     } else {
                         Throwable error = failures.get(apk);
-                        if (failures.size() != 1 || !saved.isEmpty() || !(error instanceof IOException)
+                        if (failures.size() != (test == 3 ? 2 : 1) || !saved.isEmpty() || !(error instanceof IOException)
                                 || (test == 0 && !(error instanceof java.io.FileNotFoundException))
-                                || (test == 2 && error != provider.closeFailure))
+                                || (test == 2 && error != provider.closeFailure)
+                                || (test == 3 && error != provider.openFailure)
+                                || (test == 4 && error != provider.flushFailure))
                             throw new AssertionError("Original URI save failure not retained: " + test, error);
                     }
+                    if ((test == 3 || test == 5) && failures.get(independentApk) != independentFailure)
+                        throw new AssertionError("Retry changed an independent APK failure");
                 });
-                if (provider.opens != (test == 0 ? 0 : 1) || provider.closes != (test == 0 ? 0 : 1))
+                assertSourceClosed(source);
+                if (provider.opens != (test == 0 ? 0 : 1) || provider.closes != (test == 0 || test == 3 ? 0 : 1))
                     throw new AssertionError("Destination open/close counts: " + test);
                 byte[] actual = java.nio.file.Files.readAllBytes(target.toPath());
-                if (!Arrays.equals(actual, test == 0 ? sentinel : bytes))
+                if (!Arrays.equals(actual, test == 0 || test == 3 ? sentinel : bytes))
                     throw new AssertionError("Destination bytes changed unexpectedly: " + test
-                            + "; expected=" + Arrays.toString(test == 0 ? sentinel : bytes)
+                            + "; expected=" + Arrays.toString(test == 0 || test == 3 ? sentinel : bytes)
                             + "; actual=" + Arrays.toString(actual));
                 if (provider.descriptor != null && provider.descriptor.getFileDescriptor().valid())
                     throw new AssertionError("Destination descriptor remains open");
@@ -182,6 +206,23 @@ public final class UriSaveTest {
             }
         } finally {
             source.delete(); target.delete(); root.delete();
+        }
+    }
+
+    private static void assertSourceClosed(File source) throws Exception {
+        String canonical = source.getCanonicalPath();
+        File[] descriptors = new File("/proc/self/fd").listFiles();
+        if (descriptors == null) throw new AssertionError("Cannot inspect source descriptor closure");
+        for (File descriptor : descriptors) {
+            String target;
+            try { target = android.system.Os.readlink(descriptor.getPath()); }
+            catch (android.system.ErrnoException error) {
+                // Directory enumeration itself can open an fd which has already closed.
+                if (error.errno == android.system.OsConstants.ENOENT) continue;
+                throw error;
+            }
+            if (canonical.equals(target) || (canonical + " (deleted)").equals(target))
+                throw new AssertionError("Source descriptor remains open");
         }
     }
 }
