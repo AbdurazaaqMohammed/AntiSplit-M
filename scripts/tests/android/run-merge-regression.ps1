@@ -318,12 +318,20 @@ try {
         @('split-unnamespaced', 'config.test', '7', 'versionCodeMajor="2"'),
         @('base-highbit', '', '7', 'android:versionCodeMajor="0x80000000"'),
         @('split-highbit', 'config.test', '7', 'android:versionCodeMajor="0x80000000"'),
-        @('split-hex1', 'config.test', '7', 'android:versionCodeMajor="0x1"')
+        @('split-hex1', 'config.test', '7', 'android:versionCodeMajor="0x1"'),
+        @('base-lowhex7', '', '0x7', 'android:versionCodeMajor="1"'),
+        @('split-lowhex7', 'config.test', '0x7', 'android:versionCodeMajor="1"'),
+        @('split-lowhex8', 'config.test', '0x8', 'android:versionCodeMajor="1"'),
+        @('base-lowabsent', '', '', 'android:versionCodeMajor="1"'),
+        @('split-lowabsent', 'config.test', '', 'android:versionCodeMajor="1"'),
+        @('base-lowzero', '', '0', 'android:versionCodeMajor="1"'),
+        @('split-lowhexzero', 'config.test', '0x0', 'android:versionCodeMajor="1"')
     )
     foreach ($v in $versions) {
         $splitAttribute = if ($v[1]) { 'split="' + $v[1] + '"' } else { '' }
+        $lowAttribute = if ($v[2] -ne '') { 'android:versionCode="' + $v[2] + '"' } else { '' }
         @"
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression.versions" android:versionCode="$($v[2])" $($v[3]) $splitAttribute><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:hasCode="false"/></manifest>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression.versions" $lowAttribute $($v[3]) $splitAttribute><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:hasCode="false"/></manifest>
 "@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
         & "$bt/aapt.exe" package -f -M "$dir/AndroidManifest.xml" -I $android -F "$dir/versions/$($v[0]).apk"
         Check

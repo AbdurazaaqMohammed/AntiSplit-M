@@ -40,8 +40,24 @@ public final class VersionValidationTest {
                 {"base-highbit", "split-highbit", "false", "false"},
                 {"base-highbit", "split-major1", "false", "true"},
                 {"base-major1", "split-hex1", "false", "false"},
-                {"base-absent", "split-hex1", "false", "true"}
+                {"base-absent", "split-hex1", "false", "true"},
+                {"base-lowhex7", "split-lowhex8", "false", "true"},
+                {"base-major1", "split-lowhex7", "false", "false"},
+                {"base-lowhex7", "split-major1", "false", "false"},
+                {"base-lowabsent", "split-lowhex7", "false", "true"},
+                {"base-lowabsent", "split-lowabsent", "false", "false"},
+                {"base-lowzero", "split-lowhexzero", "false", "false"},
+                {"base-lowhex7", "split-lowhex8", "true", "false"}
         };
+        // Establish all binary fixture encodings before a validator failure can stop the run.
+        java.util.Set<String> checked = new java.util.HashSet<>();
+        for (String[] test : cases) for (int i = 0; i < 2; i++) {
+            if (!checked.add(test[i])) continue;
+            Object loaded = module.getMethod("loadApkFile", File.class, String.class).invoke(null,
+                    copy(instrumentation, root, "version-" + test[i] + ".apk"), "oracle");
+            try { assertLowEncoding(module, loaded, test[i]); }
+            finally { ((java.io.Closeable) loaded).close(); }
+        }
         for (String[] test : cases) {
             Object modules = bundle.getConstructor().newInstance();
             try {
@@ -49,6 +65,7 @@ public final class VersionValidationTest {
                     File apk = copy(instrumentation, root, "version-" + test[i] + ".apk");
                     Object loaded = module.getMethod("loadApkFile", File.class, String.class)
                             .invoke(null, apk, "module_" + i);
+                    assertLowEncoding(module, loaded, test[i]);
                     bundle.getMethod("addModule", module).invoke(modules, loaded);
                 }
                 Throwable failure = null;
@@ -75,5 +92,26 @@ public final class VersionValidationTest {
             while ((n = in.read(bytes)) != -1) out.write(bytes, 0, n);
         }
         return file;
+    }
+
+    private static void assertLowEncoding(Class<?> module, Object loaded, String name) throws Exception {
+        Object manifest = module.getMethod("getAndroidManifest").invoke(loaded);
+        Object element = manifest.getClass().getMethod("getManifestElement").invoke(manifest);
+        Object attribute = element.getClass().getMethod("searchAttributeByResourceId", int.class)
+                .invoke(element, android.R.attr.versionCode);
+        if (name.contains("lowabsent")) {
+            if (attribute != null) throw new AssertionError("Expected absent low attribute: " + name);
+            android.util.Log.i("VersionValidationTest", name + " low=absent");
+            return;
+        }
+        String expectedType = name.contains("lowhex") ? "HEX" : "DEC";
+        int expected = name.contains("lowhexzero") || name.contains("lowzero") ? 0
+                : name.equals("split-low8") || name.equals("split-lowhex8") ? 8 : 7;
+        if (attribute == null) throw new AssertionError("Missing low attribute: " + name);
+        Object type = attribute.getClass().getMethod("getValueType").invoke(attribute);
+        int data = (Integer) attribute.getClass().getMethod("getData").invoke(attribute);
+        if (!expectedType.equals(type.toString()) || data != expected)
+            throw new AssertionError("Wrong binary low oracle: " + name + " type=" + type + " data=" + data);
+        android.util.Log.i("VersionValidationTest", name + " lowType=" + type + " lowData=" + data);
     }
 }

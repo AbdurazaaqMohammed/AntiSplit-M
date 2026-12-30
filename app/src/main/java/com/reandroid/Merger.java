@@ -123,11 +123,11 @@ public class Merger {
             if (manifest == null || manifest.getPackageName() == null)
                 throw new java.util.zip.ZipException("Missing APK manifest");
             if (!force && packageName != null && (!packageName.equals(manifest.getPackageName())
-                    || !java.util.Objects.equals(version, manifest.getVersionCode())
+                    || !java.util.Objects.equals(version, versionCode(manifest))
                     || versionMajor != versionCodeMajor(manifest)))
                 throw new SplitArchive.Failure(SplitArchive.Problem.MIXED);
             packageName = manifest.getPackageName();
-            version = manifest.getVersionCode();
+            version = versionCode(manifest);
             versionMajor = versionCodeMajor(manifest);
             if (!splits.add(manifest.getSplit()))
                 throw new SplitArchive.Failure(SplitArchive.Problem.MIXED);
@@ -136,6 +136,16 @@ public class Merger {
         }
         if (!base)
             throw new SplitArchive.Failure(SplitArchive.Problem.MISSING_BASE);
+    }
+
+    private static Integer versionCode(AndroidManifestBlock manifest) {
+        ResXmlElement element = manifest.getManifestElement();
+        if (element == null) return null;
+        ResXmlAttribute attribute = element.searchAttributeByResourceId(android.R.attr.versionCode);
+        // Preserve absence separately from an explicit zero, regardless of integer encoding.
+        if (attribute == null || (attribute.getValueType() != ValueType.DEC
+                && attribute.getValueType() != ValueType.HEX)) return null;
+        return attribute.getData();
     }
 
     @SuppressLint("InlinedApi")

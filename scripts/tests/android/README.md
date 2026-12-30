@@ -696,3 +696,22 @@ remain invalid even with Force enabled.
 
 Preferences were restored exactly and temporary test packages were removed.
 These fixtures do not establish API 19 runtime behavior.
+
+### Low-version integer encoding
+
+The app's strict comparison reads both decimal and hexadecimal `versionCode`
+values by Android attribute ID. An absent value stays distinct from explicit
+zero. This does not change the vendored manifest getter or Force behavior.
+
+The generated fixtures assert their compiled attribute types and values before
+validation. The unchanged-build failure is recorded in
+`build/session-reliability/low-hex-baseline.log`: unequal HEX values were accepted.
+
+- `build/session-reliability/low-hex-build.log`: debug and release assembly and
+  debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/low-hex-fixed-device.log`: all eighteen validator
+  cases and the mixed-major archive check passed on API 31 `emulator-5554`.
+  This includes equivalent DEC/HEX values, absent values, zero, and Force.
+
+Preference bytes and backup-file absence were restored exactly. Storage access
+returned to `default`, and temporary test packages were removed.
