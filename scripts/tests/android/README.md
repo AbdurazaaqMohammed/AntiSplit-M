@@ -860,3 +860,31 @@ This mode requires `PASS archive picker launch checks`, not the full-suite marke
   recovery restored the captured 776-byte settings file exactly and confirmed
   that its backup file remained absent. Storage access was `default`, and both
   temporary test packages were absent. The original snapshot was retained.
+
+## Focused fixture setup
+
+`ArchivePicker`, `UriSave`, `ErrorPresentation`, and `DocumentPath` skip archive
+generation and do not install the split sample app. `MergeSmoke`,
+`DensitySelection`, and `VersionValidation` generate archive fixtures but do not
+install that sample. `All` and `-FixtureSetupOnly` retain sample installation
+and the check that refuses to replace an existing sample package.
+
+Each run uses a new asset folder. This prevents a focused test APK from including
+assets left by an earlier run. Instrumentation packaging, time limits, preference
+restoration, and storage app-op restoration remain unchanged.
+
+- `build/session-reliability/focused-fixture-plan/final-plan.log`: host checks
+  passed for all eight modes, with and without `-FixtureSetupOnly`.
+- `build/session-reliability/focused-archive-picker-device.log` and
+  `focused-uri-save-device.log` in the same parent folder: both focused runs
+  passed on API 31 `emulator-5554`, including exact preference restoration.
+  The URI-save test APK contained no asset entries.
+- `build/session-reliability/focused-density-timeout/`: the fixture-based
+  `DensitySelection` run failed because its merge did not finish. The sampled
+  worker was loading a resource table. The packaged fixtures had the expected
+  table sizes and package counts, but header checks alone do not establish full
+  validity or explain the timeout. Captured preferences were restored exactly;
+  storage access was `default`, and temporary test packages were absent.
+
+The density failure remains unresolved. These checks do not establish a fully
+passing fixture-based integration run after the runner change.

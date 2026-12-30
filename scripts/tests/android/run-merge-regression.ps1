@@ -245,12 +245,20 @@ function Invoke-MergeInstrumentation {
 
 Push-Location $root
 try {
+    $needsArchiveFixtures = $FixtureSetupOnly -or $TestMode -in @('All', 'MergeSmoke', 'DensitySelection', 'VersionValidation')
+    $needsInstalledFixture = $FixtureSetupOnly -or $TestMode -eq 'All'
+    if ($needsInstalledFixture) {
     $existing = & $adb -s $Serial shell pm list packages $fixturePackage
     Check
     if ($existing -contains "package:$fixturePackage") { throw "Refusing to replace existing fixture package $fixturePackage" }
+    }
     if (-not $SkipBuild -and -not $FixtureSetupOnly) { & ./gradlew.bat :app:assembleDebug --console=plain; Check }
-    New-Item -ItemType Directory -Force "$dir/classes", "$dir/dex", "$dir/assets", "$dir/modules" | Out-Null
+    # Never package assets left by a previous mode or run.
+    $assets = "$dir/assets-$([Guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Force "$dir/classes", "$dir/dex", "$assets" | Out-Null
     $appClasses = "$root/app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes"
+    if ($needsArchiveFixtures) {
+    New-Item -ItemType Directory -Force "$dir/modules" | Out-Null
     $hostAndroid = "$Sdk/platforms/android-28/android.jar"
     New-Item -ItemType Directory -Force "$dir/fixture-classes" | Out-Null
     & javac --release 8 -Xlint:-options -encoding UTF-8 -cp "$appClasses;$hostAndroid" -d "$dir/fixture-classes" scripts/tests/android/ResourceFixture.java; Check
@@ -281,7 +289,7 @@ try {
         } finally { $stream.Dispose() }
     } finally { $zip.Dispose() }
     Compress-Archive -Force -Path "$dir/modules/base.apk", "$dir/modules/config.en.apk" -DestinationPath "$dir/Sample.zip"
-    Move-Item -Force "$dir/Sample.zip" "$dir/assets/Sample.apks"
+    Move-Item -Force "$dir/Sample.zip" "$assets/Sample.apks"
     # Keep the feature fixture separate from the baseline archive and installed splits.
     @'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression.sample" android:versionCode="1" android:versionName="1.0" split="feature_camera"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:hasCode="false"/></manifest>
@@ -293,7 +301,7 @@ try {
     Push-Location $dir
     try { & "$bt/aapt.exe" add "$dir/modules/split_feature_camera.apk" resources.arsc; Check } finally { Pop-Location }
     Compress-Archive -Force -Path "$dir/modules/base.apk", "$dir/modules/config.en.apk", "$dir/modules/split_feature_camera.apk" -DestinationPath "$dir/Feature.zip"
-    Move-Item -Force "$dir/Feature.zip" "$dir/assets/Feature.apks"
+    Move-Item -Force "$dir/Feature.zip" "$assets/Feature.apks"
     foreach ($density in @('hdpi', 'nodpi', 'anydpi')) {
         @"
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression.sample" android:versionCode="1" android:versionName="1.0" split="config.$density"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:hasCode="false"/></manifest>
@@ -306,7 +314,7 @@ try {
         try { & "$bt/aapt.exe" add "$dir/modules/config.$density.apk" resources.arsc; Check } finally { Pop-Location }
     }
     Compress-Archive -Force -Path "$dir/modules/base.apk", "$dir/modules/config.hdpi.apk", "$dir/modules/config.nodpi.apk", "$dir/modules/config.anydpi.apk" -DestinationPath "$dir/Density.zip"
-    Move-Item -Force "$dir/Density.zip" "$dir/assets/Density.apks"
+    Move-Item -Force "$dir/Density.zip" "$assets/Density.apks"
     New-Item -ItemType Directory -Force "$dir/versions" | Out-Null
     $versions = @(
         @('base-major1', '', '7', 'android:versionCodeMajor="1"'),
@@ -335,10 +343,12 @@ try {
 "@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
         & "$bt/aapt.exe" package -f -M "$dir/AndroidManifest.xml" -I $android -F "$dir/versions/$($v[0]).apk"
         Check
-        Copy-Item "$dir/versions/$($v[0]).apk" "$dir/assets/version-$($v[0]).apk" -Force
+        Copy-Item "$dir/versions/$($v[0]).apk" "$assets/version-$($v[0]).apk" -Force
     }
     Compress-Archive -Force -Path "$dir/versions/base-major1.apk", "$dir/versions/split-major2.apk" -DestinationPath "$dir/MajorMismatch.zip"
-    Move-Item -Force "$dir/MajorMismatch.zip" "$dir/assets/MajorMismatch.apks"
+    Move-Item -Force "$dir/MajorMismatch.zip" "$assets/MajorMismatch.apks"
+    }
+    if ($needsInstalledFixture) {
     # Sign only local fixtures. No fixture component executes code or loads its marker library.
     "Fixture setup on $Serial ($fixturePackage)" | Out-File "$dir/fixture-setup.log"
     foreach ($name in @('base', 'config.en')) {
@@ -371,6 +381,7 @@ try {
     $installOutput | Tee-Object -Append "$dir/fixture-setup.log"
     if ($installExit -ne 0) { throw "Fixture install failed ($installExit). See $dir/fixture-install.log" }
     $fixtureInstalled = $true
+    }
     if ($FixtureSetupOnly) { return }
     @'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:label="Merge regression"><provider android:name="dev.antisplit.regression.MetadataFailureProvider" android:authorities="dev.antisplit.regression.metadata" android:exported="true" android:grantUriPermissions="true"/></application><instrumentation android:name="dev.antisplit.regression.MergeBatchTest" android:targetPackage="com.abdurazaaqmohammed.AntiSplit"/></manifest>
@@ -381,7 +392,7 @@ try {
     Check
     & "$bt/d8.bat" --lib $android --min-api 21 --output "$dir/dex" "$dir/test.jar"
     Check
-    & "$bt/aapt.exe" package -f -M "$dir/AndroidManifest.xml" -I $android -A "$dir/assets" -F "$dir/test-unsigned.apk"
+    & "$bt/aapt.exe" package -f -M "$dir/AndroidManifest.xml" -I $android -A "$assets" -F "$dir/test-unsigned.apk"
     Check
     Push-Location "$dir/dex"
     try { & "$bt/aapt.exe" add "$dir/test-unsigned.apk" classes.dex; Check } finally { Pop-Location }
