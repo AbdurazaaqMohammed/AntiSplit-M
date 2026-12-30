@@ -95,7 +95,39 @@ public final class MergeBatchTest extends Instrumentation {
             if (!busy[0]) return;
             android.os.SystemClock.sleep(100);
         } while (android.os.SystemClock.uptimeMillis() < deadline);
-        throw new AssertionError("Merge/save did not finish");
+        StringBuilder diagnostic = new StringBuilder();
+        mainChecked(() -> {
+            Object merger = field(activity, "merger");
+            Object retained = field(activity, "retained");
+            Object active = field(retained, "activeSave");
+            diagnostic.append("merging=").append(field(activity, "merging"))
+                    .append(", running=").append(field(merger, "running"))
+                    .append(", cancelled=").append(field(merger, "cancelled"))
+                    .append(", batchStatus=").append(field(activity, "batchStatus"))
+                    .append(", queue=").append(queue().size())
+                    .append(", activePhase=").append(active == null ? "none"
+                            : (Boolean) field(active, "waitingForPicker") ? "picker" : "writing");
+            Object settings = field(activity, "settings");
+            diagnostic.append(", saveMode=").append(field(settings, "saveMode"))
+                    .append(", signApk=").append(field(settings, "signApk"))
+                    .append(", force=").append(field(settings, "force"));
+            String folder = (String) field(settings, "outputFolder");
+            // Never print restored/user-selected paths. Only expose this run's fixture tree.
+            boolean testFolder = output != null && folder != null && new File(folder).getCanonicalPath()
+                    .startsWith(output.getParentFile().getCanonicalPath() + File.separator);
+            diagnostic.append(", outputFolder=").append(testFolder ? folder : "<outside-test-root>");
+            Thread worker = (Thread) field(merger, "worker");
+            diagnostic.append(", worker=").append(worker == null ? "detached" : worker.getState());
+            if (worker != null) for (StackTraceElement frame : worker.getStackTrace())
+                diagnostic.append("\nworker at ").append(frame);
+        });
+        // Folder saves and merges share this executor; include it even after merger detaches.
+        for (Map.Entry<Thread, StackTraceElement[]> entry : Thread.getAllStackTraces().entrySet()) {
+            if (!"antisplit-worker".equals(entry.getKey().getName())) continue;
+            diagnostic.append("\nexecutorState=").append(entry.getKey().getState());
+            for (StackTraceElement frame : entry.getValue()) diagnostic.append("\nexecutor at ").append(frame);
+        }
+        throw new AssertionError("Merge/save did not finish: " + diagnostic);
     }
 
     private void checkStatus(String name) {
@@ -1512,13 +1544,20 @@ public final class MergeBatchTest extends Instrumentation {
         int code = Activity.RESULT_CANCELED;
         try {
             if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode) && !"UriSave".equals(testMode)
-                    && !"DensitySelection".equals(testMode) && !"MergeSmoke".equals(testMode) && !"VersionValidation".equals(testMode))
+                    && !"DensitySelection".equals(testMode) && !"MergeSmoke".equals(testMode) && !"VersionValidation".equals(testMode)
+                    && !"DocumentPath".equals(testMode))
                 throw new IllegalArgumentException("Unknown testMode: " + testMode);
             Intent launch = new Intent().setClassName(getTargetContext().getPackageName(),
                     "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = startActivitySync(launch);
             waitForIdleSync();
+            if ("DocumentPath".equals(testMode)) {
+                DocumentPathTest.run(this, activity);
+                result.putString("stream", "PASS document path checks\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             if ("VersionValidation".equals(testMode)) {
                 versionValidation();
                 result.putString("stream", "PASS version validation checks\n");

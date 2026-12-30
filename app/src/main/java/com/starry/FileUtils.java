@@ -149,7 +149,9 @@ public class FileUtils {
 
         if (isExternalStorageDocument(uri)) {
             String docId = DocumentsContract.getDocumentId(uri);
-            String[] split = docId.split(":");
+            String[] split = docId.split(":", 2);
+            if (split.length != 2 || split[0].isEmpty() || split[1].isEmpty())
+                return null;
             String fullPath = getPathFromExtSD(split);
             if (fullPath == null || !fileExists(fullPath)) {
                 return null;
