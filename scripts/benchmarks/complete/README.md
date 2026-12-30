@@ -23,6 +23,11 @@ and the existing candidate Java classes. It does not run Gradle. Defaults are
 `emulator-5554`, two warmups, and five measured rounds per process. Use `-Serial`,
 `-Sdk`, `-CandidateApk`, `-Warmups`, or `-Trials` to change these values.
 
+To leave a release install untouched, build **both** APKs with
+`-PisolatedDebug`, install the isolated candidate, and add `-IsolatedDebug`
+to the benchmark command. The runner then checks and restores only the debug
+package ending in `.regression`.
+
 Process order is baseline, candidate, candidate, baseline. Each process uses
 fresh working directories. Logs, fixed fixtures, output APKs, hashes, and the
 preference backup remain in `build/complete-benchmark/<GUID>/`.

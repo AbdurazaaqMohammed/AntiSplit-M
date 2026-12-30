@@ -4,7 +4,8 @@ param(
     [string]$Sdk = "$env:LOCALAPPDATA/Android/Sdk",
     [string]$Serial = 'emulator-5554',
     [int]$Warmups = 2,
-    [int]$Trials = 5
+    [int]$Trials = 5,
+    [switch]$IsolatedDebug
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
@@ -15,6 +16,7 @@ $android = "$Sdk/platforms/android-36/android.jar"
 $android28 = "$Sdk/platforms/android-28/android.jar"
 $classes = "$root/app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes"
 $package = 'com.abdurazaaqmohammed.AntiSplit'
+if ($IsolatedDebug) { $package += '.regression' }
 $testPackage = 'dev.antisplit.completebench'
 $backupReady = $false; $deviceTouched = $false; $testInstalled = $false
 $failures = [System.Collections.Generic.List[string]]::new()
@@ -84,7 +86,7 @@ try {
     [IO.File]::WriteAllText("$build/split/AndroidManifest.xml", $splitManifest)
     foreach ($part in @('base','split')) { Run "$bt/aapt.exe" @('package','-f','-M',"$build/$part/AndroidManifest.xml",'-I',$android28,'-F',"$build/$part-manifest.apk") }
     Run 'java' @('-cp',"$build/host;$classes;$android28",'FixtureGenerator',"$build/base-manifest.apk","$build/split-manifest.apk",$candidate,"$build/assets") | Out-File "$build/fixture-hashes.txt"
-    $manifest = '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.completebench"><uses-sdk android:minSdkVersion="23" android:targetSdkVersion="28"/><application android:debuggable="true"/><instrumentation android:name="dev.antisplit.completebench.CompleteMergeInstrumentation" android:targetPackage="com.abdurazaaqmohammed.AntiSplit" android:functionalTest="true"/></manifest>'
+    $manifest = '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.completebench"><uses-sdk android:minSdkVersion="23" android:targetSdkVersion="28"/><application android:debuggable="true"/><instrumentation android:name="dev.antisplit.completebench.CompleteMergeInstrumentation" android:targetPackage="{0}" android:functionalTest="true"/></manifest>' -f $package
     [IO.File]::WriteAllText("$build/AndroidManifest.xml", $manifest)
     # Only the fixed archive is packaged as an asset.
     New-Item -ItemType Directory "$build/test-assets" | Out-Null

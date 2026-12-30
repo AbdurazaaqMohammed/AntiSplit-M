@@ -5,7 +5,8 @@ param(
     [switch]$SkipBuild,
     [switch]$FixtureSetupOnly,
     [ValidateRange(1, 86400)][int]$InstrumentationTimeoutSeconds = 300,
-    [ValidateSet('All', 'ErrorPresentation', 'UriSave', 'DensitySelection', 'MergeSmoke', 'VersionValidation', 'DocumentPath', 'ArchivePicker', 'UiFeedback', 'PickerAccessibility')][string]$TestMode = 'All'
+    [ValidateSet('All', 'ErrorPresentation', 'UriSave', 'DensitySelection', 'MergeSmoke', 'VersionValidation', 'DocumentPath', 'ArchivePicker', 'UiFeedback', 'PickerAccessibility')][string]$TestMode = 'All',
+    [switch]$IsolatedDebug
 )
 
 # Run from Windows with a JDK on PATH. This installs the debug app and a test APK.
@@ -16,6 +17,7 @@ $bt = "$Sdk/build-tools/$BuildTools"
 $adb = "$Sdk/platform-tools/adb.exe"
 $android = "$Sdk/platforms/android-36/android.jar"
 $package = 'com.abdurazaaqmohammed.AntiSplit'
+if ($IsolatedDebug) { $package += '.regression' }
 $fixturePackage = 'dev.antisplit.regression.sample'
 $fixtureInstalled = $false
 $testAttempted = $false
@@ -252,7 +254,12 @@ try {
     Check
     if ($existing -contains "package:$fixturePackage") { throw "Refusing to replace existing fixture package $fixturePackage" }
     }
-    if (-not $SkipBuild -and -not $FixtureSetupOnly) { & ./gradlew.bat :app:assembleDebug --console=plain; Check }
+    if (-not $SkipBuild -and -not $FixtureSetupOnly) {
+        $gradleArgs = @(':app:assembleDebug', '--console=plain')
+        if ($IsolatedDebug) { $gradleArgs += '-PisolatedDebug' }
+        & ./gradlew.bat @gradleArgs
+        Check
+    }
     # Never package assets left by a previous mode or run.
     $assets = "$dir/assets-$([Guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Force "$dir/classes", "$dir/dex", "$assets" | Out-Null
@@ -394,9 +401,9 @@ try {
     $fixtureInstalled = $true
     }
     if ($FixtureSetupOnly) { return }
-    @'
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:label="Merge regression"><provider android:name="dev.antisplit.regression.MetadataFailureProvider" android:authorities="dev.antisplit.regression.metadata" android:exported="true" android:grantUriPermissions="true"/></application><instrumentation android:name="dev.antisplit.regression.MergeBatchTest" android:targetPackage="com.abdurazaaqmohammed.AntiSplit"/></manifest>
-'@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
+    @"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:label="Merge regression"><provider android:name="dev.antisplit.regression.MetadataFailureProvider" android:authorities="dev.antisplit.regression.metadata" android:exported="true" android:grantUriPermissions="true"/></application><instrumentation android:name="dev.antisplit.regression.MergeBatchTest" android:targetPackage="$package"/></manifest>
+"@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
     # Windows PowerShell treats native stderr notes as errors under Stop.
     # Keep diagnostics visible, but use the native exit code for success.
     $savedPreference = $ErrorActionPreference
@@ -421,8 +428,18 @@ try {
     try { & "$bt/aapt.exe" add "$dir/test-unsigned.apk" classes.dex; Check } finally { Pop-Location }
     & "$bt/apksigner.bat" sign --ks "$env:USERPROFILE/.android/debug.keystore" --ks-pass pass:android --out "$dir/test.apk" "$dir/test-unsigned.apk"
     Check
-    & $adb -s $Serial install -r app/build/outputs/apk/debug/app-debug.apk
-    Check
+    # Both variants use the same output path. Keep the checked APK unchanged through install.
+    $appApk = "$root/app/build/outputs/apk/debug/app-debug.apk"
+    $apkStream = [IO.File]::OpenRead($appApk)
+    try {
+        $badging = & "$bt/aapt.exe" dump badging $appApk
+        Check
+        if (($badging -join "`n") -cnotmatch "(?m)^package: name='([^']+)'" -or $Matches[1] -cne $package) {
+            throw "Refusing to install $appApk. Expected package '$package'. Rebuild with the selected debug mode."
+        }
+        & $adb -s $Serial install -r $appApk
+        Check
+    } finally { $apkStream.Dispose() }
     $testAttempted = $true
     & $adb -s $Serial install -r "$dir/test.apk"
     Check

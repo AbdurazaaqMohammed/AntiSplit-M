@@ -21,6 +21,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("isolatedDebug").isPresent) {
+                applicationIdSuffix = ".regression"
+            }
+        }
         release {
             isMinifyEnabled = false
             isShrinkResources = false
