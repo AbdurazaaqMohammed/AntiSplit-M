@@ -913,3 +913,11 @@ This change does not establish a cause or cure for the density timeout.
   `emulator-5554`, including 230 package-count checks. The runner exited 0
   within its 180-second external limit. `device.cleanup.json` confirms removal
   of this run's two device files and unique scratch directory.
+
+The follow-up `DensitySelection` run against `1079cf7` failed again. Its worker
+sample was in APK-writer initialization, not package-count loading. Evidence is
+under `build/session-reliability/table-package-count/density-timeout/`, with
+`density-status.log` in the parent folder. Instrumentation returned 0, but the
+runner correctly returned 1 because the test reported a merge timeout. Captured
+preferences were restored exactly, storage access was `default`, and temporary
+test packages were absent. This result does not identify the timeout cause.
