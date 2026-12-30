@@ -837,3 +837,26 @@ The checks inspect source descriptors, destination closure, exact bytes, and
 shared-worker progress without querying metadata. The open-failure case leaves
 the destination sentinel unchanged. Preferences were restored exactly, storage
 access returned to `default`, and temporary test packages were removed.
+
+## Archive-picker launch failures
+
+The archive button handles missing document pickers and denied launches without
+starting a merge. Its test intercepts the actual button's launch, checks the
+intent, and injects both failures plus a successful cancelled result. It does
+not open a real picker.
+
+```powershell
+& ./scripts/tests/android/run-merge-regression.ps1 -SkipBuild -TestMode ArchivePicker
+```
+
+This mode requires `PASS archive picker launch checks`, not the full-suite marker.
+
+- `build/session-reliability/archive-picker-build.log`: debug and release assembly
+  and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/archive-picker-device.log`: all three launch controls
+  passed on API 31 `emulator-5554`. The runner then failed during cleanup, before
+  preference restoration began. This is not a fully passing runner execution.
+- `build/session-reliability/archive-picker-cleanup-recovery/verified.json`:
+  recovery restored the captured 776-byte settings file exactly and confirmed
+  that its backup file remained absent. Storage access was `default`, and both
+  temporary test packages were absent. The original snapshot was retained.

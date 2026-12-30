@@ -298,7 +298,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         try {
             startActivityForResult(intent, REQUEST_OPEN_ARCHIVE);
-        } catch (ActivityNotFoundException e) {
+        } catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(this, R.string.no_archive_picker, Toast.LENGTH_LONG).show();
         }
     }

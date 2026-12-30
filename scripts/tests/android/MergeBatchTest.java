@@ -1545,13 +1545,19 @@ public final class MergeBatchTest extends Instrumentation {
         try {
             if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode) && !"UriSave".equals(testMode)
                     && !"DensitySelection".equals(testMode) && !"MergeSmoke".equals(testMode) && !"VersionValidation".equals(testMode)
-                    && !"DocumentPath".equals(testMode))
+                    && !"DocumentPath".equals(testMode) && !"ArchivePicker".equals(testMode))
                 throw new IllegalArgumentException("Unknown testMode: " + testMode);
             Intent launch = new Intent().setClassName(getTargetContext().getPackageName(),
                     "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = startActivitySync(launch);
             waitForIdleSync();
+            if ("ArchivePicker".equals(testMode)) {
+                ArchivePickerTest.run(this, activity);
+                result.putString("stream", "PASS archive picker launch checks\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             if ("DocumentPath".equals(testMode)) {
                 DocumentPathTest.run(this, activity);
                 result.putString("stream", "PASS document path checks\n");
@@ -1696,6 +1702,8 @@ public final class MergeBatchTest extends Instrumentation {
             report("OUTPUT_DIRECTORY=" + output.getPath());
             densitySelection();
             report("PASS density selection checks");
+            ArchivePickerTest.run(this, activity);
+            report("PASS archive picker launch checks");
             result.putString("stream", "PASS all merge/save integration checks\n");
             code = Activity.RESULT_OK;
         } catch (Throwable error) {
