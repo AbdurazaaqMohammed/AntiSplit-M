@@ -755,3 +755,36 @@ This conditional I/O defect is not an established cause of the latest merge
 smoke timeout. That run and its diagnostic rerun did not pass. The captured
 worker stack was inside a signing call, with no active save or queued save.
 Evidence remains under `build/session-reliability/low-hex-smoke-timeout/`.
+
+The captured generated APK and both adjacent input modules passed host manifest
+decompression and CRC checks. Their manifests were 1,272, 1,272, and 1,336 bytes.
+Results are in `build/session-reliability/stalled-manifest-read/results.log`.
+This rules out those specific host decompression failures, not the Android
+timeout. A later launch command also timed out, but Android logged the Activity
+as displayed after 25 seconds; see `build/session-reliability/launch-timeout/`.
+
+The current built classes also passed four focused host programs with a 24 MiB
+heap: channel-feed checks, all 16 archive cases, 7,502 filename checks, and
+result-ownership checks. Commands returned exit 0; individual logs and statuses
+are under `build/session-reliability/current-host/`. These checks do not resolve
+the Android merge timeout.
+
+The same three manifests also passed Android extraction through `ZipFile` and
+the library's ZIP-record reader. Both readers returned identical bytes, lengths,
+and CRCs; each read took under 127 ms. Commands, timings, and cleanup evidence
+are under `build/session-reliability/android-manifest-read/`. No signing operation
+ran in that check. It did not reproduce or explain the merge timeout.
+
+The generic channel-feed checks also passed on Android; see
+`build/session-reliability/channel-feed/device/test.log`. Startup logs establish
+delayed frame servicing, but do not identify a specific app bottleneck.
+
+The later current-build smoke run passed all four merge paths; see
+`build/session-reliability/current-final-merge-smoke.log`. Its outputs passed
+CRC, signature, and 16 KiB alignment checks, with identical SHA-256 hashes;
+evidence is in `build/session-reliability/current-final-output-check/verification.log`.
+Preference bytes and backup-file absence were restored exactly, storage access
+returned to `default`, and temporary test packages were removed.
+
+This passing run does not explain the earlier intermittent timeout or establish
+that it cannot recur. No timeout increase was used.
