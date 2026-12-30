@@ -921,3 +921,25 @@ under `build/session-reliability/table-package-count/density-timeout/`, with
 runner correctly returned 1 because the test reported a merge timeout. Captured
 preferences were restored exactly, storage access was `default`, and temporary
 test packages were absent. This result does not identify the timeout cause.
+
+### Measured density follow-up
+
+One standalone density run with temporary test-only timing samples passed.
+`build/session-reliability/density-timing/device.log` records the assertions;
+`device-status.log` records runner exit 0. Both time limits stayed unchanged.
+
+The await loop recorded 53,796 ms in 15 UI-idle waits and 1,874 ms in main-thread
+checks. Worker samples near 20 and 40 seconds showed different parsing stages.
+For the same worker task, user CPU ticks increased from 9 to 19 and system CPU
+ticks from 567 to 1,278. These are raw counters, not milliseconds. This shows
+worker activity during that interval, not the cause of the earlier failures.
+The wait totals overlap worker execution and must not be added to merge time.
+
+`restore.log` records exact restoration of the captured preferences, including
+the absent backup file. Storage access was `default`, and temporary test packages
+were absent. This diagnostic pass does not establish that the intermittent
+timeout is fixed or that the unmodified test passes reliably.
+
+The temporary diagnostics were removed. `removal.diff.status.json` confirms
+that the test source matches the committed version. `removal.compile.status.json`
+records all 11 instrumentation sources compiling successfully after removal.
