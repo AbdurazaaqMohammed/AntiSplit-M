@@ -21,12 +21,13 @@
     <string name="arch_for_device">Selecione a arquitetura para seu dispositivo</string>
     <string name="dpi_for_device">Selecione as larguras de tela para seu dispositivo</string>
     <string name="select_splits">Selecione splits</string>
+    <string name="search_splits">Buscar splits</string>
+    <string name="no_matching_splits">Nenhum split encontrado</string>
     <string name="sign_apk">Assine o APK após a mesclagem</string>
     <string name="automatically_select">Selecione automaticamente splits para as especificações do seu dispositivo</string>
     <string name="sign_failed">Falha ao assinar APK, salvando sem assinar</string>
     <string name="signing">Assinando APK…</string>
     <string name="saving">Salvando…</string>
-    <string name="removed_table_entry">"Entrada de tabela removida:"</string>
     <string name="sanitizing_manifest">Limpando manifest…</string>
     <string name="skipping">"Pulando "</string>
     <string name="not_apk">: Não é um arquivo APK</string>

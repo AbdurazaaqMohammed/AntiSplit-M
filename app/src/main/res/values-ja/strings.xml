@@ -16,12 +16,13 @@
     <string name="arch_for_device">デバイスのアーキテクチャを選択</string>
     <string name="dpi_for_device">デバイスの画面幅を選択</string>
     <string name="select_splits">分割を選択</string>
+    <string name="search_splits">分割 APK を検索</string>
+    <string name="no_matching_splits">一致する分割 APK はありません</string>
     <string name="sign_apk">統合後に APK を署名する</string>
     <string name="automatically_select">デバイスの仕様に応じた分割を自動選択する</string>
     <string name="sign_failed">APK に署名できませんでした。署名をしないで保存しました。</string>
     <string name="signing">APK を署名中…</string>
     <string name="saving">保存中…</string>
-    <string name="removed_table_entry">"削除されたテーブルエントリー : "</string>
     <string name="sanitizing_manifest">マニフェストをサニタイズ中…</string>
     <string name="skipping">"スキップ中 "</string>
     <string name="not_apk">: APK ファイルではありません</string>

@@ -216,7 +216,6 @@
     <string name="path_password_strike_through">M3.27,4.27 L19.74,20.74</string>
     <string name="pause">Кнопка паузи</string>
     <string name="pick_folder">Введіть папку</string>
-    <string name="removed_table_entry">"Видалено запис у таблКнопка паузииці : "</string>
     <string name="same">Той самий каталог, що й файл</string>
     <string name="sanitizing_manifest">Обробка маніфесту…</string>
     <string name="save">зберегти</string>
@@ -232,6 +231,8 @@
     <string name="select_compression_level">Вибрати рівень стиснення</string>
     <string name="select_from_installed_apps">Виберіть із встановлених програм</string>
     <string name="select_splits">Виберіть спліт</string>
+    <string name="search_splits">Пошук сплітів</string>
+    <string name="no_matching_splits">Відповідних сплітів немає</string>
     <string name="settings">Налаштування</string>
     <string name="show_dialog">Показати діалогове вікно, що дозволяє вибрати Split APK</string>
     <string name="side_sheet_accessibility_pane_title">Бічна панель</string>

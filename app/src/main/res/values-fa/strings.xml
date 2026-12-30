@@ -17,12 +17,13 @@
     <string name="arch_for_device">انتخاب معماری برای دستگاه شما</string>
     <string name="dpi_for_device">انتخاب عرض صفحه برای دستگاه شما</string>
     <string name="select_splits">انتخاب بخش‌ها</string>
+    <string name="search_splits">جستجو در بخش‌ها</string>
+    <string name="no_matching_splits">هیچ بخش مطابقی پیدا نشد</string>
     <string name="sign_apk">امضای APK پس از ادغام</string>
     <string name="automatically_select">انتخاب خودکار بخش‌ها برای مشخصات دستگاه شما</string>
     <string name="sign_failed">امضای APK ناموفق بود، بدون امضا ذخیره می‌شود</string>
     <string name="signing">در حال امضای APK…</string>
     <string name="saving">در حال ذخیره…</string>
-    <string name="removed_table_entry">"ورودی جدول حذف شد: "</string>
     <string name="sanitizing_manifest">در حال پاک‌سازی مانیفست </string>
     <string name="skipping">"رد شدن از "</string>
     <string name="not_apk">: فایل APK نیست</string>

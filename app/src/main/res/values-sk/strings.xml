@@ -16,12 +16,13 @@
     <string name="arch_for_device">Vybrať architektúru pre vaše zariadenie</string>
     <string name="dpi_for_device">Vybrať DPI pre vaše zariadenie</string>
     <string name="select_splits">Vybrať rozdelenia</string>
+    <string name="search_splits">Hľadať rozdelenia</string>
+    <string name="no_matching_splits">Žiadne zodpovedajúce rozdelenia</string>
     <string name="sign_apk">Podpísať APK po zlúčení</string>
     <string name="automatically_select">Automaticky vybrať rozdelenia pre vaše zariadenie</string>
     <string name="sign_failed">Nepodarilo sa podpísať APK, ukladá sa bez podpisu</string>
     <string name="signing">Podpisovanie APK…</string>
     <string name="saving">Ukladanie…</string>
-    <string name="removed_table_entry">"Odstránená položka tabuľky: "</string>
     <string name="sanitizing_manifest">Čistenie manifestu…</string>
     <string name="skipping">"Preskakuje sa "</string>
     <string name="not_apk">: Nie je súbor APK</string>

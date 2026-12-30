@@ -15,12 +15,13 @@
     <string name="arch_for_device">Wybierz architekturę swojego urządzenia</string>
     <string name="dpi_for_device">Wybierz szerokość ekranu swojego urządzenia</string>
     <string name="select_splits">Wybierz części</string>
+    <string name="search_splits">Szukaj części</string>
+    <string name="no_matching_splits">Brak pasujących części</string>
     <string name="sign_apk">Podpisz APK po scaleniu</string>
     <string name="automatically_select">Automatycznie wybierz części APK dla specyfikacji twojego urządzenia</string>
     <string name="sign_failed">Nie udało się podpisać APK, zapisywanie bez podpisu</string>
     <string name="signing">Podpisywanie pliku APK…</string>
     <string name="saving">Zapisywanie…</string>
-    <string name="removed_table_entry">"Usunięto wpis z tabeli: "</string>
     <string name="sanitizing_manifest">Czyszczenie pliku manifest…</string>
     <string name="skipping">"Pomijanie "</string>
     <string name="not_apk">: Nie jest plikiem APK</string>

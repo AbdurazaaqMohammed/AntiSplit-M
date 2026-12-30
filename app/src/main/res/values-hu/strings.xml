@@ -16,12 +16,13 @@
     <string name="arch_for_device">Válassza ki az eszköz architektúráját</string>
     <string name="dpi_for_device">Válassza ki az eszköz képernyőszélességeit</string>
     <string name="select_splits">Részek kiválasztása</string>
+    <string name="search_splits">Részek keresése</string>
+    <string name="no_matching_splits">Nincs egyező rész</string>
     <string name="sign_apk">APK aláírása egyesítés után</string>
     <string name="automatically_select">Különálló részek automatikus kiválasztása az eszköz specifikációi alapján</string>
     <string name="sign_failed">Nem sikerült aláírni az APK-t, mentés aláírás nélkül</string>
     <string name="signing">APK aláírása…</string>
     <string name="saving">Mentés…</string>
-    <string name="removed_table_entry">"Eltávolított táblázatbejegyzés : "</string>
     <string name="sanitizing_manifest">Jegyzékfájl megtisztítás…</string>
     <string name="skipping">"Átugrás "</string>
     <string name="not_apk">: Nem APK fájl</string>

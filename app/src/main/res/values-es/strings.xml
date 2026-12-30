@@ -16,12 +16,13 @@
     <string name="arch_for_device">"Seleccionar arquitectura para tu dispositivo"</string>
     <string name="dpi_for_device">"Seleccionar densidades de pantalla (DPI) para tu dispositivo"</string>
     <string name="select_splits">"Seleccionar divisiones"</string>
+    <string name="search_splits">Buscar divisiones</string>
+    <string name="no_matching_splits">No hay divisiones que coincidan</string>
     <string name="sign_apk">"Firmar el APK después de combinar"</string>
     <string name="automatically_select">"Seleccionar automáticamente divisiones para las especificaciones de tu dispositivo"</string>
     <string name="sign_failed">"Error al firmar el APK, guardando sin firmar"</string>
     <string name="signing">"Firmando APK…"</string>
     <string name="saving">"Guardando…"</string>
-    <string name="removed_table_entry">"Entrada de tabla eliminada: "</string>
     <string name="sanitizing_manifest">"Saneando manifiesto…"</string>
     <string name="skipping">"Omitiendo "</string>
     <string name="not_apk">": No es un archivo APK"</string>

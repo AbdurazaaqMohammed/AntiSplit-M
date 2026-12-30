@@ -38,7 +38,6 @@
     <string name="pairip_warning">Siz birlashtirmoqchi bo\'lgan ilova o\'zgartirishlardan himoya qilish uchun Pairip/Google加固 Integrity’dan foydalanadi. Agar apk’ni chetlab o\'tish uchun qanday o\'zgartirishni bilmasangiz, birlashtirilgan versiya ochilganda ishdan chiqadi.</string>
     <string name="pause">To\'xtatib turish</string>
     <string name="pick_folder">Papkani tanlang</string>
-    <string name="removed_table_entry">\"Jadval yozuvi o\'chirildi:\"</string>
     <string name="same">apk faylini splits-apk bilan bir xil joyda saqlaydi</string>
     <string name="sanitizing_manifest">Manifestni tozalash…</string>
     <string name="saving">Saqlash…</string>
@@ -46,6 +45,8 @@
     <string name="select">Tanlash</string>
     <string name="select_from_installed_apps">Hozirda o\'rnatilgan ilovalardan tanlang</string>
     <string name="select_splits">Slits-apk ni tanlang</string>
+    <string name="search_splits">APK qismlarini qidirish</string>
+    <string name="no_matching_splits">Mos APK qismlari topilmadi</string>
     <string name="settings">Sozlamalar</string>
     <string name="show_dialog">Splits-apk qismlarini tanlash uchun dialog oynasini ko\'rsatish</string>
     <string name="sign_apk">Birlashtirilgandan so\'ng apk imzolash</string>

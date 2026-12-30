@@ -40,12 +40,13 @@
     <string name="nothing">Không có gì được chọn</string>
     <string name="output">Thư mục đầu ra:</string>
     <string name="pairip_warning">Ứng dụng bạn đang cố gắng hợp nhất sử dụng tính toàn vẹn của Pairip/Google加固 để bảo vệ ứng dụng khỏi bị sửa đổi. Phiên bản đã hợp nhất sẽ gặp sự cố khi mở trừ khi bạn biết cách sửa đổi APK để bỏ qua nó.</string>
-    <string name="removed_table_entry">Đã xóa mục nhập bảng:</string>
     <string name="sanitizing_manifest">Làm sạch bản kê khai…</string>
     <string name="saving">Đang lưu…</string>
     <string name="searching">Đang tìm kiếm tập tin apk…</string>
     <string name="select_from_installed_apps">Chọn từ Ứng dụng đã cài đặt</string>
     <string name="select_splits">Chọn phần tách</string>
+    <string name="search_splits">Tìm phần tách</string>
+    <string name="no_matching_splits">Không có phần tách phù hợp</string>
     <string name="settings">Cài đặt</string>
     <string name="show_dialog">Hiển thị hộp thoại cho phép lựa chọn các phần tách để bao gồm</string>
     <string name="sign_apk">Ký APK sau khi hợp nhất</string>

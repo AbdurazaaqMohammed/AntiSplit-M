@@ -16,12 +16,13 @@
     <string name="arch_for_device">Wähle die Architektur deines Gerätes</string>
     <string name="dpi_for_device">Wähle die Bildschirmauflösung deines Gerätes</string>
     <string name="select_splits">Splits auswählen</string>
+    <string name="search_splits">Splits suchen</string>
+    <string name="no_matching_splits">Keine passenden Splits</string>
     <string name="sign_apk">APK nach Zusammenführung signieren</string>
     <string name="automatically_select">Splits für deine Gerätespezifikationen automatisch auswählen</string>
     <string name="sign_failed">Fehler beim Signieren der APK, speichere ohne Signatur</string>
     <string name="signing">Signiere APK…</string>
     <string name="saving">Speichern…</string>
-    <string name="removed_table_entry">"Tabelleneintrag entfernt : "</string>
     <string name="sanitizing_manifest">Manifest aufräumen…</string>
     <string name="skipping">"Überspringe "</string>
     <string name="not_apk">: Keine APK-Datei</string>

@@ -17,12 +17,13 @@
     <string name="arch_for_device">Seleziona l\'architettura per il tuo dispositivo</string>
     <string name="dpi_for_device">Seleziona la dimensione dello schermo per il tuo dispositivo</string>
     <string name="select_splits">Seleziona suddivisioni</string>
+    <string name="search_splits">Cerca suddivisioni</string>
+    <string name="no_matching_splits">Nessuna suddivisione corrispondente</string>
     <string name="sign_apk">Firma l\'APK dopo l\'unione</string>
     <string name="automatically_select">Seleziona automaticamente le suddivisioni in base alle specifiche del tuo dispositivo</string>
     <string name="sign_failed">Errore durante la firma del file APK, il file salvato  non sarà firmato</string>
     <string name="signing">Firma APK…</string>
     <string name="saving">Salvataggio…</string>
-    <string name="removed_table_entry">"Rimozione corrispondenze-tabella: "</string>
     <string name="sanitizing_manifest">Pulizia file manifest…</string>
     <string name="skipping">"Escludo "</string>
     <string name="not_apk">: Non è un file APK</string>

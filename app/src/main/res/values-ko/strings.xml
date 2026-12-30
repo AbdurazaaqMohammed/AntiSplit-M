@@ -15,12 +15,13 @@
     <string name="arch_for_device">기기에 맞는 아키텍처 선택</string>
     <string name="dpi_for_device">기기에 맞는 화면 밀도 선택</string>
     <string name="select_splits">분할 선택</string>
+    <string name="search_splits">분할 APK 검색</string>
+    <string name="no_matching_splits">일치하는 분할 APK가 없습니다</string>
     <string name="sign_apk">병합 후 APK 서명</string>
     <string name="automatically_select">기기 사양에 맞는 분할 자동 선택</string>
     <string name="sign_failed">APK 서명에 실패했습니다. 서명하지 않고 저장합니다</string>
     <string name="signing">APK 서명 중…</string>
     <string name="saving">저장 중…</string>
-    <string name="removed_table_entry">"table-entry 제거됨: "</string>
     <string name="sanitizing_manifest">manifest 정리 중…</string>
     <string name="skipping">"건너뛰는 중 "</string>
     <string name="not_apk">: APK 파일이 아님</string>

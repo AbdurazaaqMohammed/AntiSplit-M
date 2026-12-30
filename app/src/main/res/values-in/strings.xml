@@ -15,12 +15,13 @@
     <string name="arch_for_device">Pilih arsitektur sesuai perangkat Anda</string>
     <string name="dpi_for_device">Pilih lebar layar sesuai perangkat Anda</string>
     <string name="select_splits">Pilih APK terpisah</string>
+    <string name="search_splits">Cari APK terpisah</string>
+    <string name="no_matching_splits">Tidak ada APK terpisah yang cocok</string>
     <string name="sign_apk">Tanda tangani APK setelah penggabungan</string>
     <string name="automatically_select">Pilih APK terpisah secara otomatis sesuai spesifikasi perangkat Anda</string>
     <string name="sign_failed">Gagal menandatangani APK, sedang menyimpan tanpa menandatangani</string>
     <string name="signing">Menandatangani APK…</string>
     <string name="saving">Menyimpan…</string>
-    <string name="removed_table_entry">"Entri-tabel yang dihapus : "</string>
     <string name="sanitizing_manifest">Menyanitasi manifest…</string>
     <string name="skipping">"Melewati "</string>
     <string name="not_apk">: Bukan sebuah berkas APK</string>

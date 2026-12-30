@@ -15,12 +15,13 @@
     <string name="arch_for_device">Cihazınız için mimariyi seçin</string>
     <string name="dpi_for_device">Cihazınız için ekran boyutunu seçin</string>
     <string name="select_splits">Bölünmeleri seçin</string>
+    <string name="search_splits">Bölünmüş APK ara</string>
+    <string name="no_matching_splits">Eşleşen bölünmüş APK yok</string>
     <string name="sign_apk">Birleştirmeden sonra APK\'yı imzala</string>
     <string name="automatically_select">Cihazınızın özelliklerine göre bölünmeleri otomatik olarak seçin</string>
     <string name="sign_failed">APK dosyası imzalanırken hata oluştu, kaydedilen dosya imzalanmamış olacak</string>
     <string name="signing">APK imzalanıyor…</string>
     <string name="saving">Kaydediliyor…</string>
-    <string name="removed_table_entry">"Tablo eşleşmeleri kaldırılıyor: "</string>
     <string name="sanitizing_manifest">Manifest dosyası temizleniyor…</string>
     <string name="skipping">"Atlanıyor "</string>
     <string name="not_apk">: APK dosyası değil</string>

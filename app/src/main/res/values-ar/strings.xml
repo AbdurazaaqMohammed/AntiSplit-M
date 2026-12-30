@@ -22,12 +22,13 @@
     <string name="arch_for_device">تحديد المعمارية لجهازك</string>
     <string name="dpi_for_device">تحديد عرض الشاشة لجهازك</string>
     <string name="select_splits">تحديد المقاطع</string>
+    <string name="search_splits">البحث في المقاطع</string>
+    <string name="no_matching_splits">لا توجد مقاطع مطابقة</string>
     <string name="sign_apk">توقيع APK بعد الدمج</string>
     <string name="automatically_select">تحديد المقاطع تلقائيًا لمواصفات جهازك</string>
     <string name="sign_failed">فشل في توقيع APK، يتم الحفظ بدون توقيع</string>
     <string name="signing">جارٍ توقيع APK…</string>
     <string name="saving">جارٍ الحفظ…</string>
-    <string name="removed_table_entry">"تمت إزالة إدخال الجدول: "</string>
     <string name="sanitizing_manifest">تنظيف الملف التعريفي…</string>
     <string name="skipping">"تخطي "</string>
     <string name="not_apk">: ليس ملف APK</string>

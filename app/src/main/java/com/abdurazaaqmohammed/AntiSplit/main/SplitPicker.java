@@ -1,5 +1,6 @@
 package com.abdurazaaqmohammed.AntiSplit.main;
 
+import android.annotation.SuppressLint;
 import android.content.DialogInterface;
 import android.content.res.Resources;
 import android.net.Uri;
@@ -104,6 +105,15 @@ public final class SplitPicker {
         }
     }
 
+    // AppCompat creates the title container after create() and supplies its own layout parameters.
+    @SuppressLint("InflateParams")
+    private View createSearchHeader(MaterialAlertDialogBuilder builder) {
+        View header = LayoutInflater.from(builder.getContext()).inflate(R.layout.split_search, null);
+        selectionTitle = header.findViewById(R.id.split_title);
+        builder.setCustomTitle(header);
+        return header;
+    }
+
     private AlertDialog showDialog() {
         if (activity.isFinishing() || activity.isDestroyed())
             return null;
@@ -111,14 +121,8 @@ public final class SplitPicker {
         activity.setProgressVisible(false);
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity);
         SplitAdapter adapter = new SplitAdapter();
-        View header = null;
-        if (searchNames != null) {
-            header = LayoutInflater.from(builder.getContext()).inflate(R.layout.split_search, null);
-            selectionTitle = header.findViewById(R.id.split_title);
-            builder.setCustomTitle(header);
-        } else {
-            builder.setTitle(R.string.select_splits);
-        }
+        View header = searchNames == null ? null : createSearchHeader(builder);
+        if (header == null) builder.setTitle(R.string.select_splits);
         AlertDialog dialog = builder.setAdapter(adapter, null)
                 .setPositiveButton(android.R.string.ok, (d, which) -> onConfirmed())
                 .setNegativeButton(R.string.cancel, (d, which) -> releaseArchive())

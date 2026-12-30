@@ -16,12 +16,13 @@
     <string name="arch_for_device">為你的設備選擇架構</string>
     <string name="dpi_for_device">為您的設備選擇螢幕DPI</string>
     <string name="select_splits">選擇拆分</string>
+    <string name="search_splits">搜尋拆分 APK</string>
+    <string name="no_matching_splits">沒有相符的拆分 APK</string>
     <string name="sign_apk">合併後簽名APK</string>
     <string name="automatically_select">自動選擇適合您設備的split</string>
     <string name="sign_failed">簽名APK失敗，將以未簽名狀態保存</string>
     <string name="signing">正在簽名APK…</string>
     <string name="saving">正在保存…</string>
-    <string name="removed_table_entry">"已刪除表格項目 : "</string>
     <string name="sanitizing_manifest">清理清單…</string>
     <string name="skipping">"跳過 "</string>
     <string name="not_apk">: 不是APK格式</string>
