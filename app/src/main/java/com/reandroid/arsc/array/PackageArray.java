@@ -15,28 +15,23 @@
   */
 package com.reandroid.arsc.array;
 
-import com.reandroid.arsc.base.Block;
 import com.reandroid.arsc.base.BlockArray;
 import com.reandroid.arsc.chunk.PackageBlock;
-import com.reandroid.arsc.io.BlockLoad;
-import com.reandroid.arsc.io.BlockReader;
 import com.reandroid.arsc.item.IntegerItem;
 import com.reandroid.json.JSONArray;
 import com.reandroid.json.JSONConvert;
 import com.reandroid.json.JSONObject;
 
-import java.io.IOException;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 
 public class PackageArray extends BlockArray<PackageBlock>
-        implements BlockLoad, JSONConvert<JSONArray>, Comparator<PackageBlock> {
+        implements JSONConvert<JSONArray>, Comparator<PackageBlock> {
     private final IntegerItem mPackageCount;
     public PackageArray(IntegerItem packageCount){
         this.mPackageCount=packageCount;
-        mPackageCount.setBlockLoad(this);
     }
     public void destroy(){
         Iterator<PackageBlock> itr = iterator(true);
@@ -128,13 +123,6 @@ public class PackageArray extends BlockArray<PackageBlock>
         mPackageCount.set(size());
     }
 
-    @Override
-    public void onBlockLoaded(BlockReader reader, Block sender) throws IOException {
-        if(sender != mPackageCount){
-            return;
-        }
-        setSize(mPackageCount.get());
-    }
     @Override
     public JSONArray toJson() {
         JSONArray jsonArray=new JSONArray();

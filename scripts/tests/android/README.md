@@ -888,3 +888,28 @@ restoration, and storage app-op restoration remain unchanged.
 
 The density failure remains unresolved. These checks do not establish a fully
 passing fixture-based integration run after the runner change.
+
+## Resource-table package allocation
+
+The resource-table reader creates packages from package chunks. It no longer
+creates placeholder packages from the declared header count before discarding
+them. Refresh still writes the actual package count to the header.
+
+`TablePackageCountTest` uses small counts to check header reads, package IDs,
+resource values, round trips, and wrong-type rejection. Mismatched declared
+counts do not create extra packages or remove real package chunks. This preserves
+the reader's existing treatment of count mismatches; it does not add strict
+resource-table validation.
+
+This change does not establish a cause or cure for the density timeout.
+
+- `build/session-reliability/table-package-count/commands.log`: the bounded
+  baseline test failed after creating eight placeholders. The fixed host test
+  passed 230 checks with a 24 MiB heap and a 30-second external limit.
+- `build/session-reliability/table-package-count/build.log`: debug and release
+  assembly and debug lint passed, with 0 errors and 491 warnings.
+- `build/session-reliability/table-package-count/device.status.json` and
+  `device.stdout.log`: all eight focused resource tests passed on API 31
+  `emulator-5554`, including 230 package-count checks. The runner exited 0
+  within its 180-second external limit. `device.cleanup.json` confirms removal
+  of this run's two device files and unique scratch directory.

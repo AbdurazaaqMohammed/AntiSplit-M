@@ -12,7 +12,7 @@ $remote = "/data/local/tmp/antisplit-resource-$id"
 $android = "$Sdk/platforms/android-36/android.jar"
 $bt = "$Sdk/build-tools/36.0.0"
 $adb = "$Sdk/platform-tools/adb.exe"
-$tests = @('StringPoolMergeTest', 'ResourceStringsTest', 'CompactOffsetTest', 'SparseLookupTest', 'XmlIdTest', 'ConfigMergeTest', 'SparseMergeTest')
+$tests = @('StringPoolMergeTest', 'ResourceStringsTest', 'CompactOffsetTest', 'SparseLookupTest', 'XmlIdTest', 'ConfigMergeTest', 'SparseMergeTest', 'TablePackageCountTest')
 Push-Location $root
 try {
     if (-not $SkipBuild) { & ./gradlew.bat :app:assembleDebug --console=plain; Check }
