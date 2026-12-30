@@ -7,8 +7,10 @@ import java.util.zip.*;
 /** Many small archived files. No manifest, resource table, extraction or signing. */
 public final class EntryMergeBench {
     private static final int COUNT = 8000;
+    private static boolean adjacent;
 
     private static String name(int i) {
+        if (adjacent) return "assets/part" + (i % 2) + "/item_" + (10000 + i) + ".bin";
         return (i % 3 == 0 ? "res/drawable/" : "assets/data/") + "item_" + i + ".bin";
     }
 
@@ -60,14 +62,15 @@ public final class EntryMergeBench {
     public static void main(String[] args) throws Exception {
         File dir = new File(args[0]);
         int warmups = Integer.parseInt(args[1]), trials = Integer.parseInt(args[2]);
+        adjacent = args.length > 3 && "adjacent".equals(args[3]);
         File base = new File(dir, "base.zip"), split = new File(dir, "split.zip");
         File output = new File(dir, "entries.zip");
         long[] expected = new long[COUNT];
         fixture(base, 0, expected);
         fixture(split, 1, expected);
-        double[] totals = new double[trials], prepare = new double[trials];
+        double[] totals = new double[trials], prepare = new double[trials], write = new double[trials];
         for (int round = -warmups; round < trials; round++) {
-            long start = System.nanoTime(), prepared;
+            long start = System.nanoTime(), prepared, written;
             try (ApkModule result = new ApkModule(); ApkModule a = ApkModule.loadApkFile(base);
                  ApkModule b = ApkModule.loadApkFile(split)) {
                 result.merge(a);
@@ -76,20 +79,25 @@ public final class EntryMergeBench {
                 ApkFileWriter writer = result.createApkFileWriter(output);
                 prepared = System.nanoTime();
                 writer.write();
+                written = System.nanoTime();
             }
             double total = (System.nanoTime() - start) / 1e6;
             double prep = (prepared - start) / 1e6;
+            double writing = (written - prepared) / 1e6;
             if (round >= 0) {
                 totals[round] = total;
                 prepare[round] = prep;
+                write[round] = writing;
             }
             verify(output, expected);
-            System.out.println("round=" + round + " total_ms=" + total + " prepare_ms=" + prep);
+            System.out.println("round=" + round + " total_ms=" + total + " prepare_ms=" + prep + " write_ms=" + writing);
         }
         Arrays.sort(totals);
         Arrays.sort(prepare);
+        Arrays.sort(write);
         int lo = (trials - 1) / 2, hi = trials / 2;
         System.out.println("median_ms=" + (totals[lo] + totals[hi]) / 2
+                + " write_median_ms=" + (write[lo] + write[hi]) / 2
                 + " prepare_median_ms=" + (prepare[lo] + prepare[hi]) / 2 + " output_bytes=" + output.length());
         System.out.println("PASS all entry names, methods, sizes and payload CRCs after every round");
     }

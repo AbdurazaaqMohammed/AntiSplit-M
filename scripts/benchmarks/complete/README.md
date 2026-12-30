@@ -145,3 +145,29 @@ and passed signature and alignment checks.
 Local reports: `build/speed-ui/paired/{device,host}.log` and
 `build/complete-benchmark/d93e5b9130de422d88c0e7206b14bc52/`. The paired test
 used the APKs in that run's `assets` directory.
+
+## Resource and ZIP header comparison (API 31)
+
+Baseline `0e9fc9d`, candidate `acf1162`, x86_64 `emulator-5554`. Both APKs
+used `-PisolatedDebug`. The runner used two warmups and five measured rounds
+per process, in baseline, candidate, candidate, baseline order.
+
+```powershell
+& ./scripts/benchmarks/complete/run.ps1 -BaselineApk build/merge-fast/0e9fc9d.apk -CandidateApk build/merge-fast/verified.apk -IsolatedDebug
+```
+
+| Pair | Baseline median ms | Candidate median ms | Time reduction |
+| --- | ---: | ---: | ---: |
+| 1 | 400.71 | 332.47 | 17% |
+| 2 | 535.77 | 357.13 | 33% |
+
+All 28 rounds passed the DEX, native payload and Android resource checks.
+All four retained APKs were 10,363,347 bytes and had SHA-256
+`44829ec7fc26334c1c14772fc791cd255f91c1204b476b23056dd2e3bfc1c24d`.
+Each passed v1/v2/v3 verification and `zipalign -c -P 16 4`. The runner
+verified the installed candidate and restored the isolated app's preferences.
+
+Timing varied. One candidate warmup took 17.75 seconds, and both builds had
+measured rounds over one second. These results apply to the generated archive,
+not to all devices or the final save. [Separate writer measurements](../dexmerge/README.md#resource-strings-zip-headers-and-path-processing)
+were mixed. Local logs: `build/complete-benchmark/0aef4ad3de4e4fc3b0757604e1b079a4/`.

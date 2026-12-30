@@ -302,3 +302,48 @@ and 805.90 / 889.82 ms. Neither build won both pairs. All 28 rounds passed
 payload and resource checks. The four retained APKs had identical SHA-256
 hashes and passed v1/v2/v3 signature and 16 KiB alignment checks.
 Logs: `build/complete-benchmark/7eab7b44369645e5b372af95a8a0f330/`.
+
+## Resource strings, ZIP headers and path processing
+
+Comparison: `0e9fc9d` → `acf1162`, isolated debug APKs, API 31 x86_64
+`emulator-5554`. Run from the repository root with the two APKs saved locally:
+
+```powershell
+$options = @{ BaselineApk = 'build/merge-fast/0e9fc9d.apk'; CandidateApk = 'build/merge-fast/verified.apk'; Warmups = 4; Trials = 9 }
+& ./scripts/benchmarks/dexmerge/run.ps1 @options -Benchmark ResourceMergeBench
+& ./scripts/benchmarks/dexmerge/run.ps1 @options -Benchmark EntryMergeBench
+& ./scripts/benchmarks/dexmerge/run.ps1 @options -Benchmark EntryMergeBench -AdjacentEntries
+```
+
+`-AdjacentEntries` groups names by input archive and uses fixed-width numbers.
+Sorting then keeps the payloads in source order. The default layout interleaves
+sources and reorders entries. `write_ms` times only `ApkFileWriter.write()`.
+Total time also includes preparation and module closure. Each column reports
+independent medians in milliseconds, baseline / candidate.
+
+| Workload | Pair | Preparation | Write | Total |
+| --- | --- | ---: | ---: | ---: |
+| Resource merge | 1 | — | — | 236.73 / 156.00 |
+| Resource merge | 2 | — | — | 200.18 / 154.75 |
+| Reordered | 1 | 82.72 / 74.43 | 55.19 / 58.10 | 134.24 / 129.37 |
+| Reordered | 2 | 74.62 / 64.25 | 45.73 / 50.59 | 120.34 / 117.18 |
+| Adjacent | 1 | 57.24 / 64.68 | 45.01 / 47.87 | 105.45 / 107.44 |
+| Adjacent | 2 | 61.63 / 58.50 | 44.49 / 48.38 | 110.91 / 110.15 |
+
+Resource work took 23–34% less time. All 52 rounds per workload passed the
+checks above. The final 331,624-byte resource tables matched byte for byte.
+Both ZIP layouts matched byte for byte after each pair.
+
+Write medians increased in all four separate-process comparisons. A local
+writer-only check reused loaded modules, alternated the two builds in separate
+class loaders in one process, and checked every ZIP against the baseline bytes.
+After 15 warmup pairs, reordered writes took 30.73 / 31.25 ms (candidate faster
+in 31 of 60 pairs). Adjacent writes took 29.68 / 27.28 ms (46 of 60). These
+results do not establish a consistent writer speedup. A separate read-ahead
+experiment slowed reordered writes and was not included in the candidate.
+
+Local reports under `build/dex-benchmark/`: `ee4ad689b34a48c6a0e828eedcf06421`
+(resources), `868a1b766df842e6a9c7072f7bd5da65` (reordered), and
+`eba004d7e49f42c29e4bc36a9cfa7019` (adjacent). The writer-only check is in
+`build/merge-fast/{OnlyWriter.java,only-writer.log}`. See also the
+[complete merge-and-sign results](../complete/README.md#resource-and-zip-header-comparison-api-31).

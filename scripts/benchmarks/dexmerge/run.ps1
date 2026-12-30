@@ -5,7 +5,8 @@ param(
     [string]$Serial = 'emulator-5554',
     [ValidateSet('DexMergeBench', 'NativeStoreBench', 'ResourceWriteBench', 'ResourceMergeBench', 'ConfigMergeBench', 'SparseMergeBench', 'EntryMergeBench')][string]$Benchmark = 'DexMergeBench',
     [int]$Warmups = 2,
-    [int]$Trials = 5
+    [int]$Trials = 5,
+    [switch]$AdjacentEntries
 )
 $ErrorActionPreference = 'Stop'
 function Check { if ($LASTEXITCODE -ne 0) { throw "Command failed: $LASTEXITCODE" } }
@@ -21,6 +22,8 @@ New-Item -ItemType Directory -Force "$build/classes", "$build/dex" | Out-Null
 Push-Location $root
 try {
     if ($Trials -lt 1 -or $Warmups -lt 0) { throw 'Invalid round counts' }
+    if ($AdjacentEntries -and $Benchmark -ne 'EntryMergeBench') { throw 'AdjacentEntries requires EntryMergeBench' }
+    $layout = if ($AdjacentEntries) { 'adjacent' } else { '' }
     $baseline = (Resolve-Path $BaselineApk).Path
     $candidate = (Resolve-Path $CandidateApk).Path
     & javac --release 8 -Xlint:-options -encoding UTF-8 -cp "$classes;$android" -d "$build/classes" "$PSScriptRoot/$Benchmark.java"; Check
@@ -37,7 +40,7 @@ try {
     foreach ($pair in 1..2) {
         $order = if ($pair -eq 1) { @('baseline', 'candidate') } else { @('candidate', 'baseline') }
         foreach ($variant in $order) {
-            & $adb -s $Serial shell "CLASSPATH='$remote/bench.jar`:$remote/$variant.apk' app_process /system/bin $Benchmark '$remote/$variant' $Warmups $Trials" | Tee-Object "$build/$variant-$pair.log"; Check
+            & $adb -s $Serial shell "CLASSPATH='$remote/bench.jar`:$remote/$variant.apk' app_process /system/bin $Benchmark '$remote/$variant' $Warmups $Trials $layout" | Tee-Object "$build/$variant-$pair.log"; Check
             if (-not (Select-String -Quiet "$build/$variant-$pair.log" -Pattern '^PASS all ')) { throw 'Benchmark validation failed' }
             if ($Benchmark -eq 'DexMergeBench' -and $variant -eq 'candidate' -and -not (Select-String -Quiet "$build/$variant-$pair.log" -Pattern 'methods=0,0,8$')) { throw 'Candidate changed DEX compression policy' }
             if ($Benchmark -eq 'NativeStoreBench' -and $variant -eq 'candidate' -and -not (Select-String -Quiet "$build/$variant-$pair.log" -Pattern '^temporary_payload_bytes=0$')) { throw 'Candidate buffered native payloads' }
