@@ -84,48 +84,47 @@ public final class MergeBatchTest extends Instrumentation {
     private void awaitMerge() throws Exception {
         long deadline = android.os.SystemClock.uptimeMillis() + 60000;
         boolean[] busy = {true};
+        String[] lastSnapshot = {"unavailable (no completed main-thread probe)"};
+        android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        MergeProbeDeadline.Dispatcher dispatcher = new MergeProbeDeadline.Dispatcher() {
+            @Override public boolean post(Runnable callback) { return handler.post(callback); }
+            @Override public void remove(Runnable callback) { handler.removeCallbacks(callback); }
+        };
         do {
-            waitForIdleSync();
-            mainChecked(() -> {
-                try {
-                    busy[0] = (Boolean) field(activity, "merging")
-                            || field(field(activity, "retained"), "activeSave") != null;
-                } catch (Exception error) { throw new RuntimeException(error); }
-            });
+            String[] snapshotResult = new String[1];
+            boolean[] busyResult = new boolean[1];
+            if (!MergeProbeDeadline.probe(dispatcher, android.os.SystemClock::uptimeMillis,
+                    deadline, () -> {
+                Object merger = field(activity, "merger");
+                Object active = field(field(activity, "retained"), "activeSave");
+                boolean merging = (Boolean) field(activity, "merging");
+                String snapshot = "merging=" + merging + ", running=" + field(merger, "running")
+                        + ", cancelled=" + field(merger, "cancelled")
+                        + ", batchStatus=" + field(activity, "batchStatus")
+                        + ", queue=" + queue().size() + ", activePhase=" + (active == null ? "none"
+                        : (Boolean) field(active, "waitingForPicker") ? "picker" : "writing");
+                snapshotResult[0] = snapshot;
+                busyResult[0] = merging || active != null;
+            })) break;
+            lastSnapshot[0] = snapshotResult[0];
+            busy[0] = busyResult[0];
             if (!busy[0]) return;
-            android.os.SystemClock.sleep(100);
+            long remaining = deadline - android.os.SystemClock.uptimeMillis();
+            if (remaining > 0) Thread.sleep(Math.min(100, remaining));
         } while (android.os.SystemClock.uptimeMillis() < deadline);
-        StringBuilder diagnostic = new StringBuilder();
-        mainChecked(() -> {
-            Object merger = field(activity, "merger");
-            Object retained = field(activity, "retained");
-            Object active = field(retained, "activeSave");
-            diagnostic.append("merging=").append(field(activity, "merging"))
-                    .append(", running=").append(field(merger, "running"))
-                    .append(", cancelled=").append(field(merger, "cancelled"))
-                    .append(", batchStatus=").append(field(activity, "batchStatus"))
-                    .append(", queue=").append(queue().size())
-                    .append(", activePhase=").append(active == null ? "none"
-                            : (Boolean) field(active, "waitingForPicker") ? "picker" : "writing");
-            Object settings = field(activity, "settings");
-            diagnostic.append(", saveMode=").append(field(settings, "saveMode"))
-                    .append(", signApk=").append(field(settings, "signApk"))
-                    .append(", force=").append(field(settings, "force"));
-            String folder = (String) field(settings, "outputFolder");
-            // Never print restored/user-selected paths. Only expose this run's fixture tree.
-            boolean testFolder = output != null && folder != null && new File(folder).getCanonicalPath()
-                    .startsWith(output.getParentFile().getCanonicalPath() + File.separator);
-            diagnostic.append(", outputFolder=").append(testFolder ? folder : "<outside-test-root>");
-            Thread worker = (Thread) field(merger, "worker");
-            diagnostic.append(", worker=").append(worker == null ? "detached" : worker.getState());
-            if (worker != null) for (StackTraceElement frame : worker.getStackTrace())
-                diagnostic.append("\nworker at ").append(frame);
-        });
+        StringBuilder diagnostic = new StringBuilder("last main snapshot: ").append(lastSnapshot[0]);
         // Folder saves and merges share this executor; include it even after merger detaches.
+        boolean workerFound = false;
+        try {
         for (Map.Entry<Thread, StackTraceElement[]> entry : Thread.getAllStackTraces().entrySet()) {
             if (!"antisplit-worker".equals(entry.getKey().getName())) continue;
+            workerFound = true;
             diagnostic.append("\nexecutorState=").append(entry.getKey().getState());
             for (StackTraceElement frame : entry.getValue()) diagnostic.append("\nexecutor at ").append(frame);
+        }
+        if (!workerFound) diagnostic.append("\nexecutor stack unavailable (worker absent)");
+        } catch (RuntimeException unavailable) {
+            diagnostic.append("\nexecutor stack unavailable: ").append(unavailable.getClass().getSimpleName());
         }
         throw new AssertionError("Merge/save did not finish: " + diagnostic);
     }

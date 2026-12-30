@@ -943,3 +943,27 @@ timeout is fixed or that the unmodified test passes reliably.
 The temporary diagnostics were removed. `removal.diff.status.json` confirms
 that the test source matches the committed version. `removal.compile.status.json`
 records all 11 instrumentation sources compiling successfully after removal.
+
+### Deadline-capped merge probes
+
+The merge wait no longer waits for UI idle. It posts read-only state probes to
+the main queue and caps each wait at the remaining 60-second uptime deadline.
+Expired queued probes are removed and cannot start later. A probe that already
+started can finish after its caller stops waiting. Timeout diagnostics use the
+last completed snapshot and do not request another main-thread probe.
+
+This bounds these probe waits, not the full instrumentation run. Other test
+steps and stack collection remain outside this deadline. The runner's
+300-second limit and the generic `mainChecked` helper are unchanged.
+
+Evidence under `build/session-reliability/merge-probe-deadline/`:
+
+- `host-test.stdout.log` and `host-test.status.json`: 17 checks passed, exit 0.
+  They cover expiry, callback cancellation, success, action errors, interruption,
+  and a started action that does not finish within the caller's budget.
+- `instrumentation-compile.status.json`: all 12 instrumentation sources compiled,
+  exit 0. `runner-parse.log` records successful PowerShell parsing.
+- `density-status.log` and `device-test.log`: the focused density run still
+  failed with a merge timeout, runner exit 1. This is not a performance fix.
+- `restore.log`: captured preferences were restored exactly, including backup
+  absence. Storage access was `default`, and temporary test packages were absent.
