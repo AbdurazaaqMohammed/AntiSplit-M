@@ -27,10 +27,11 @@ public final class DeviceSelectionTest {
                 "config.b+en+US.apk", "base-hdpi.apk", "en/config.xxhdpi.apk", "two/config.xxhdpi.apk");
         DeviceSpecsUtil.Selection matches = new DeviceSpecsUtil.Selection(splits, "x86_64", "hdpi", "en");
         List<String> expected = Arrays.asList("base.apk", "base-master.apk", "config.x86_64.apk",
-                "config.en-rGB.apk", "config.b+en+US.apk", "base-hdpi.apk");
+                "config.en-rGB.apk", "config.b+en+US.apk", "base-hdpi.apk",
+                "en/config.xxhdpi.apk", "two/config.xxhdpi.apk");
         for (String name : splits) check(matches.includes(name) == expected.contains(name), name);
         check(matches.language("config.en-rGB.apk") && !matches.language("en/config.xxhdpi.apk"), "language");
-        check(matches.density("base-hdpi.apk") && !matches.density("en/config.xxhdpi.apk"), "density");
+        check(matches.density("base-hdpi.apk") && matches.density("en/config.xxhdpi.apk"), "density");
         System.out.println("PASS exact ABI, density, locale and nested paths");
 
         List<String> features = Arrays.asList("split_feature_camera.apk", "config.unknown.apk",
@@ -65,7 +66,7 @@ public final class DeviceSelectionTest {
             check(matches.architecture("config.x86.apk") && matches.architecture("config.x86_64.apk")
                     && matches.architecture("base-arm64_v8a.apk"), "missing ABI fallback");
             check(matches.density("en/config.xxhdpi.apk") && matches.density("two/config.xxhdpi.apk")
-                    && !matches.density("base-hdpi.apk"), "incomplete density fallback");
+                    && matches.density("base-hdpi.apk"), "incomplete density fallback");
         }
         System.out.println("PASS all ABI and tied density fallbacks in both archive orders");
 
@@ -87,9 +88,7 @@ public final class DeviceSelectionTest {
                     check(matches.includes(name) && matches.density(name), "lost universal: " + name);
                 }
                 for (String name : numeric) {
-                    boolean selected = deviceDensity.equals("hdpi")
-                            ? name.equals("config.hdpi.apk") : !name.equals("config.hdpi.apk");
-                    check(matches.density(name) == selected && matches.includes(name) == selected,
+                    check(matches.density(name) && matches.includes(name),
                             "universal changed numeric selection: " + deviceDensity + ": " + name);
                 }
                 for (String name : incidental) {
@@ -104,6 +103,37 @@ public final class DeviceSelectionTest {
             Collections.reverse(universals);
         }
         System.out.println("PASS universal densities with exact, tied fallback and no numeric splits in both orders");
+
+        List<String> grouped = new ArrayList<>(Arrays.asList(
+                "base/config.hdpi.apk", "base/config.xxxhdpi.apk",
+                "feature/config.mdpi.apk", "feature/config.xxhdpi.apk",
+                "feature/base-xxhdpi.apk", "other/config.ldpi.apk", "other/config.xhdpi.apk",
+                "config.mdpi.apk", "base-hdpi.apk", "split_config.hdpi.apk", "config.xxxhdpi.apk",
+                "config.nodpi.apk", "base-anydpi.apk",
+                "feature/config.nodpi.apk", "other/config.anydpi.apk",
+                "mixed/path/config.hdpi.apk", "mixed\\path\\config.xxhdpi.apk",
+                "mixed\\path/base-hdpi.apk", "mixed/path\\config.nodpi.apk",
+                "fallback/path/config.mdpi.apk", "fallback\\path\\config.xxhdpi.apk",
+                "fallback/path\\base-xxhdpi.apk", "fallback\\path/config.anydpi.apk",
+                "rank/config.xxxhdpi.apk", "rank/config.tvdpi.apk"));
+        List<String> groupedExpected = Arrays.asList(
+                "base/config.hdpi.apk", "feature/config.xxhdpi.apk", "feature/base-xxhdpi.apk",
+                "other/config.xhdpi.apk", "base-hdpi.apk", "split_config.hdpi.apk",
+                "config.nodpi.apk", "base-anydpi.apk",
+                "feature/config.nodpi.apk", "other/config.anydpi.apk",
+                "mixed/path/config.hdpi.apk", "mixed\\path/base-hdpi.apk", "mixed/path\\config.nodpi.apk",
+                "fallback\\path\\config.xxhdpi.apk", "fallback/path\\base-xxhdpi.apk",
+                "fallback\\path/config.anydpi.apk", "rank/config.tvdpi.apk");
+        for (int pass = 0; pass < 2; pass++) {
+            matches = new DeviceSpecsUtil.Selection(grouped, "x86_64", "hdpi", "en");
+            for (String name : grouped) {
+                boolean selected = groupedExpected.contains(name);
+                check(matches.density(name) == selected && matches.includes(name) == selected,
+                        "per-directory density: " + name);
+            }
+            Collections.reverse(grouped);
+        }
+        System.out.println("PASS per-directory exact/fallback ranks, root aliases, universal and mixed separators in both orders");
 
         Names names = new Names();
         matches = new DeviceSpecsUtil.Selection(names, "x86_64", "hdpi", "en");

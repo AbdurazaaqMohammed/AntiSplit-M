@@ -144,9 +144,12 @@ public final class InstalledAppsPicker {
         DialogStyler.show(activity, dialog);
     }
 
-    private void showSortMenu(View anchor, AppListArrayAdapter adapter) {
+    private PopupMenu showSortMenu(View anchor, AppListArrayAdapter adapter) {
         PopupMenu popupMenu = new PopupMenu(activity, anchor);
         popupMenu.getMenuInflater().inflate(R.menu.sort_menu, popupMenu.getMenu());
+        int selectedId = settings.sortMode == 0 ? R.id.sort_name
+                : settings.sortMode == 1 ? R.id.date_updated : R.id.date_install;
+        popupMenu.getMenu().findItem(selectedId).setChecked(true);
         popupMenu.setOnMenuItemClickListener(item -> {
             int itemId = item.getItemId();
             if (itemId == R.id.sort_name)
@@ -155,10 +158,12 @@ public final class InstalledAppsPicker {
                 settings.sortMode = 1;
             else
                 settings.sortMode = 2;
+            item.setChecked(true);
             sort(apps);
             adapter.setItems(apps);
             return true;
         });
         popupMenu.show();
+        return popupMenu;
     }
 }

@@ -12,9 +12,11 @@ import com.reandroid.apk.APKLogger;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -89,9 +91,7 @@ public class DeviceSpecsUtil {
         Selection(List<String> splits, String abi, String density, String language) {
             String deviceAbi = compactAbi(abi);
             List<String> allAbis = new ArrayList<>();
-            int bestRank = -1;
-            boolean numericExact = false;
-            List<String> fallbackDensities = new ArrayList<>();
+            Map<String, DensityGroup> densityGroups = new HashMap<>();
             for (String split : splits) {
                 if (isBaseApk(split)) bases.add(split);
                 String qualifier = configurationQualifier(split);
@@ -114,22 +114,38 @@ public class DeviceSpecsUtil {
                     densities.add(split);
                     continue;
                 }
-                if (rank >= 0 && qualifier.equals(density)) {
-                    densities.add(split);
-                    numericExact = true;
-                }
-                if (rank >= 0 && rank >= bestRank) {
-                    // Keep every module at the fallback density, regardless of ZIP order.
-                    if (rank > bestRank) fallbackDensities.clear();
-                    bestRank = rank;
-                    fallbackDensities.add(split);
+                if (rank >= 0) {
+                    int separator = Math.max(split.lastIndexOf('/'), split.lastIndexOf('\\'));
+                    String directory = separator < 0 ? "" : split.substring(0, separator).replace('\\', '/');
+                    DensityGroup group = densityGroups.get(directory);
+                    if (group == null) {
+                        group = new DensityGroup();
+                        densityGroups.put(directory, group);
+                    }
+                    if (qualifier.equals(density)) {
+                        densities.add(split);
+                        group.numericExact = true;
+                    }
+                    if (rank >= group.bestRank) {
+                        // Keep all tied aliases in this directory, regardless of ZIP order.
+                        if (rank > group.bestRank) group.fallbacks.clear();
+                        group.bestRank = rank;
+                        group.fallbacks.add(split);
+                    }
                 }
                 if (rank < 0 && language.equals(splitLanguage)) languages.add(split);
             }
             // Never drop every native library or every density when no exact match exists.
             abiFallback = architectures.isEmpty() && !allAbis.isEmpty();
             if (abiFallback) architectures.addAll(allAbis);
-            if (!numericExact) densities.addAll(fallbackDensities);
+            for (DensityGroup group : densityGroups.values())
+                if (!group.numericExact) densities.addAll(group.fallbacks);
+        }
+
+        private static final class DensityGroup {
+            int bestRank = -1;
+            boolean numericExact;
+            final List<String> fallbacks = new ArrayList<>();
         }
 
         public boolean includes(String split) {

@@ -259,7 +259,7 @@
             app:startIconTint="?attr/colorOnSurfaceVariant"
             app:startIconCheckable="false">
 
-            <AutoCompleteTextView
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
                 android:id="@+id/auto_complete_tv"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -279,7 +279,7 @@
             app:startIconTint="?attr/colorOnSurfaceVariant"
             app:startIconCheckable="false">
 
-            <AutoCompleteTextView
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
                 android:id="@+id/auto_complete_tv2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

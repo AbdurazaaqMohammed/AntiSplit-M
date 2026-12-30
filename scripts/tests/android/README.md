@@ -14,6 +14,28 @@ They require a JDK, SDK platform 36, and build-tools 36.0.0. `-SkipBuild` uses
 the existing debug APK and its compiled Java classes. Run a build first after
 production-code changes.
 
+## Picker accessibility and base selection
+
+```powershell
+& ./scripts/tests/android/run-merge-regression.ps1 -SkipBuild -TestMode PickerAccessibility
+```
+
+This focused mode checks the Material settings dropdown classes, decorative app
+icons, and the active sort option. It checks sort changes with matching and empty
+search results. Synthetic split names check that an exact `base.apk` leaf takes
+priority over a feature-like name. Nested paths, case differences, legacy
+fallback, checkbox states, headers, and confirmation enablement are included.
+These are programmatic checks, not a manual TalkBack test. No archive fixtures
+are generated for this mode.
+
+Density selection keeps an exact match or the existing numeric fallback in each
+archive directory. Slash and backslash separators share the same directory key.
+Universal densities stay included. Root files share one group; this does not
+infer module identities from ambiguous filenames. `DeviceSelectionTest` checks
+these rules in both input orders and requires one traversal of 2,048 entries.
+The `DensitySelection` mode also merges a nested numeric-density split and
+checks its resource marker in the output.
+
 ## Material feedback and ABI fallback
 
 ```powershell

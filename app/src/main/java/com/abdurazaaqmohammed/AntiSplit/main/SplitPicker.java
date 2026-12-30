@@ -161,13 +161,16 @@ public final class SplitPicker {
 
     private void checkBaseApk(AlertDialog dialog) {
         ListView listView = dialog.getListView();
+        int base = -1;
         for (int i = groups.size(); i < itemNames.length; i++) {
-            if (DeviceSpecsUtil.isBaseApk(itemNames[i])) {
-                setChecked(listView, i, true);
-                syncHeaders(listView);
-                return;
+            if ("base.apk".equalsIgnoreCase(DeviceSpecsUtil.leaf(itemNames[i]))) {
+                base = i;
+                break;
             }
+            if (base < 0 && DeviceSpecsUtil.isBaseApk(itemNames[i])) base = i;
         }
+        if (base >= 0) setChecked(listView, base, true);
+        syncHeaders(listView);
     }
 
     private void releaseArchive() {

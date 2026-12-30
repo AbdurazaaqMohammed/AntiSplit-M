@@ -911,7 +911,8 @@ public final class MergeBatchTest extends Instrumentation {
         });
         try {
             mainChecked(() -> {
-                List<String> names = Arrays.asList("base.apk", "config.hdpi.apk", "config.nodpi.apk", "config.anydpi.apk");
+                List<String> names = Arrays.asList("base.apk", "config.hdpi.apk", "config.nodpi.apk", "config.anydpi.apk",
+                        "feature/config.xxhdpi.apk");
                 Class<?> type = Class.forName("com.abdurazaaqmohammed.utils.DeviceSpecsUtil$Selection", true, activity.getClassLoader());
                 java.lang.reflect.Constructor<?> constructor = type.getDeclaredConstructor(List.class, String.class, String.class, String.class);
                 constructor.setAccessible(true);
@@ -928,7 +929,7 @@ public final class MergeBatchTest extends Instrumentation {
                         "config.anydpi.apk", "one/config.xxhdpi.apk", "two/config.xxhdpi.apk");
                 Object fallback = constructor.newInstance(fallbackNames, "x86_64", "mdpi", "en");
                 for (String name : fallbackNames) {
-                    boolean expected = !name.equals("config.hdpi.apk");
+                    boolean expected = true; // Each directory keeps its own numeric fallback.
                     if ((Boolean) invoke(fallback, "includes", new Class<?>[]{String.class}, name) != expected
                             || (!name.equals("base.apk") && (Boolean) invoke(fallback, "density", new Class<?>[]{String.class}, name) != expected))
                         throw new AssertionError("Universal/numeric fallback mismatch: " + name);
@@ -956,7 +957,7 @@ public final class MergeBatchTest extends Instrumentation {
             info.applicationInfo.sourceDir = result.getPath();
             info.applicationInfo.publicSourceDir = result.getPath();
             android.content.res.Resources resources = manager.getResourcesForApplication(info.applicationInfo);
-            String[] qualifiers = {"hdpi", "nodpi", "anydpi"};
+            String[] qualifiers = {"hdpi", "nodpi", "anydpi", "xxhdpi"};
             for (int i = 0; i < qualifiers.length; i++) {
                 int id = 0x7f01000a + i;
                 if (!(qualifiers[i] + "-retained").equals(resources.getString(id))
@@ -1544,13 +1545,21 @@ public final class MergeBatchTest extends Instrumentation {
         try {
             if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode) && !"UriSave".equals(testMode)
                     && !"DensitySelection".equals(testMode) && !"MergeSmoke".equals(testMode) && !"VersionValidation".equals(testMode)
-                    && !"DocumentPath".equals(testMode) && !"ArchivePicker".equals(testMode) && !"UiFeedback".equals(testMode))
+                    && !"DocumentPath".equals(testMode) && !"ArchivePicker".equals(testMode) && !"UiFeedback".equals(testMode)
+                    && !"PickerAccessibility".equals(testMode))
                 throw new IllegalArgumentException("Unknown testMode: " + testMode);
             Intent launch = new Intent().setClassName(getTargetContext().getPackageName(),
                     "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = startActivitySync(launch);
             waitForIdleSync();
+            if ("PickerAccessibility".equals(testMode)) {
+                PickerAccessibilityTest.run(this, activity);
+                SplitPickerSelectionTest.run(this, activity);
+                result.putString("stream", "PASS picker accessibility and base selection checks\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             if ("UiFeedback".equals(testMode)) {
                 UiFeedbackTest.run(this, activity);
                 result.putString("stream", "PASS UiFeedback checks\n");

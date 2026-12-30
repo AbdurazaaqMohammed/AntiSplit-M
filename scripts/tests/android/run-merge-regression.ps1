@@ -5,7 +5,7 @@ param(
     [switch]$SkipBuild,
     [switch]$FixtureSetupOnly,
     [ValidateRange(1, 86400)][int]$InstrumentationTimeoutSeconds = 300,
-    [ValidateSet('All', 'ErrorPresentation', 'UriSave', 'DensitySelection', 'MergeSmoke', 'VersionValidation', 'DocumentPath', 'ArchivePicker', 'UiFeedback')][string]$TestMode = 'All'
+    [ValidateSet('All', 'ErrorPresentation', 'UriSave', 'DensitySelection', 'MergeSmoke', 'VersionValidation', 'DocumentPath', 'ArchivePicker', 'UiFeedback', 'PickerAccessibility')][string]$TestMode = 'All'
 )
 
 # Run from Windows with a JDK on PATH. This installs the debug app and a test APK.
@@ -234,7 +234,7 @@ function Invoke-MergeInstrumentation {
         "instrumentation exit=$($client.ExitCode), outputDrained=$drained ; finished=$([DateTime]::UtcNow.ToString('o'))" |
             Add-Content -Encoding UTF8 "$dir/instrumentation-command.log"
         if ($client.ExitCode -ne 0 -or -not $drained) { throw "Instrumentation client failed or output did not drain. See $dir/instrumentation-command.log" }
-        $expectedMarker = if ($TestMode -eq 'UiFeedback') { '^PASS UiFeedback checks$' } elseif ($TestMode -eq 'ErrorPresentation') { '^PASS error presentation checks$' } elseif ($TestMode -eq 'UriSave') { '^PASS uri save checks$' } elseif ($TestMode -eq 'DensitySelection') { '^PASS density selection checks$' } elseif ($TestMode -eq 'MergeSmoke') { '^PASS core merge smoke checks$' } elseif ($TestMode -eq 'VersionValidation') { '^PASS version validation checks$' } elseif ($TestMode -eq 'DocumentPath') { '^PASS document path checks$' } elseif ($TestMode -eq 'ArchivePicker') { '^PASS archive picker launch checks$' } else { '^PASS all merge/save integration checks$' }
+        $expectedMarker = if ($TestMode -eq 'PickerAccessibility') { '^PASS picker accessibility and base selection checks$' } elseif ($TestMode -eq 'UiFeedback') { '^PASS UiFeedback checks$' } elseif ($TestMode -eq 'ErrorPresentation') { '^PASS error presentation checks$' } elseif ($TestMode -eq 'UriSave') { '^PASS uri save checks$' } elseif ($TestMode -eq 'DensitySelection') { '^PASS density selection checks$' } elseif ($TestMode -eq 'MergeSmoke') { '^PASS core merge smoke checks$' } elseif ($TestMode -eq 'VersionValidation') { '^PASS version validation checks$' } elseif ($TestMode -eq 'DocumentPath') { '^PASS document path checks$' } elseif ($TestMode -eq 'ArchivePicker') { '^PASS archive picker launch checks$' } else { '^PASS all merge/save integration checks$' }
         if (-not (Select-String -Quiet -Path "$dir/device-test.log" -Pattern $expectedMarker)) {
             throw "Device regression failed. See $dir/device-test.log"
         }
@@ -308,7 +308,7 @@ try {
     try { & "$bt/aapt.exe" add "$dir/modules/split_feature_camera.apk" resources.arsc; Check } finally { Pop-Location }
     Compress-Archive -Force -Path "$dir/modules/base.apk", "$dir/modules/config.en.apk", "$dir/modules/split_feature_camera.apk" -DestinationPath "$dir/Feature.zip"
     Move-Item -Force "$dir/Feature.zip" "$assets/Feature.apks"
-    foreach ($density in @('hdpi', 'nodpi', 'anydpi')) {
+    foreach ($density in @('hdpi', 'nodpi', 'anydpi', 'xxhdpi')) {
         @"
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antisplit.regression.sample" android:versionCode="1" android:versionName="1.0" split="config.$density"><uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31"/><application android:hasCode="false"/></manifest>
 "@ | Set-Content -Encoding UTF8 "$dir/AndroidManifest.xml"
@@ -319,8 +319,13 @@ try {
         Push-Location $dir
         try { & "$bt/aapt.exe" add "$dir/modules/config.$density.apk" resources.arsc; Check } finally { Pop-Location }
     }
-    Compress-Archive -Force -Path "$dir/modules/base.apk", "$dir/modules/config.hdpi.apk", "$dir/modules/config.nodpi.apk", "$dir/modules/config.anydpi.apk" -DestinationPath "$dir/Density.zip"
-    Move-Item -Force "$dir/Density.zip" "$assets/Density.apks"
+    $densityZip = [IO.Compression.ZipFile]::Open("$assets/Density.apks", [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($name in @('base.apk', 'config.hdpi.apk', 'config.nodpi.apk', 'config.anydpi.apk', 'config.xxhdpi.apk')) {
+            $entryName = if ($name -eq 'config.xxhdpi.apk') { "feature/$name" } else { $name }
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($densityZip, "$dir/modules/$name", $entryName) | Out-Null
+        }
+    } finally { $densityZip.Dispose() }
     New-Item -ItemType Directory -Force "$dir/versions" | Out-Null
     $versions = @(
         @('base-major1', '', '7', 'android:versionCodeMajor="1"'),
@@ -397,7 +402,7 @@ try {
     $savedPreference = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
-        javac -encoding UTF-8 --release 8 -Xlint:-options -cp $android -d "$dir/classes" scripts/tests/android/MergeBatchTest.java scripts/tests/android/MetadataFailureProvider.java scripts/tests/android/InstallLaunchTest.java scripts/tests/android/StorageSettingsTest.java scripts/tests/android/ExternalActionsTest.java scripts/tests/android/UpdateLifecycleTest.java scripts/tests/android/ErrorPresentationTest.java scripts/tests/android/UiFeedbackTest.java scripts/tests/android/UriSaveTest.java scripts/tests/android/VersionValidationTest.java scripts/tests/android/DocumentPathTest.java scripts/tests/android/ArchivePickerTest.java scripts/tests/android/MergeProbeDeadline.java
+        javac -encoding UTF-8 --release 8 -Xlint:-options -cp $android -d "$dir/classes" scripts/tests/android/MergeBatchTest.java scripts/tests/android/MetadataFailureProvider.java scripts/tests/android/InstallLaunchTest.java scripts/tests/android/StorageSettingsTest.java scripts/tests/android/ExternalActionsTest.java scripts/tests/android/UpdateLifecycleTest.java scripts/tests/android/ErrorPresentationTest.java scripts/tests/android/UiFeedbackTest.java scripts/tests/android/PickerAccessibilityTest.java scripts/tests/android/SplitPickerSelectionTest.java scripts/tests/android/UriSaveTest.java scripts/tests/android/VersionValidationTest.java scripts/tests/android/DocumentPathTest.java scripts/tests/android/ArchivePickerTest.java scripts/tests/android/MergeProbeDeadline.java
         $compileExit = $LASTEXITCODE
     } finally { $ErrorActionPreference = $savedPreference }
     if ($compileExit -ne 0) { throw "Instrumentation javac failed ($compileExit)" }
