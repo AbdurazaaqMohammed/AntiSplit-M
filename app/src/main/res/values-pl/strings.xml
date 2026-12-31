@@ -22,6 +22,7 @@
     <string name="sign_failed">Nie udało się podpisać APK, zapisywanie bez podpisu</string>
     <string name="signing">Podpisywanie pliku APK…</string>
     <string name="saving">Zapisywanie…</string>
+    <string name="removed_table_entry">"Usunięto wpis z tabeli: "</string>
     <string name="sanitizing_manifest">Czyszczenie pliku manifest…</string>
     <string name="skipping">"Pomijanie "</string>
     <string name="not_apk">: Nie jest plikiem APK</string>

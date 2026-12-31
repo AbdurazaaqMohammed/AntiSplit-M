@@ -23,6 +23,7 @@
     <string name="sign_failed">"Error al firmar el APK, guardando sin firmar"</string>
     <string name="signing">"Firmando APK…"</string>
     <string name="saving">"Guardando…"</string>
+    <string name="removed_table_entry">"Entrada de tabla eliminada: "</string>
     <string name="sanitizing_manifest">"Saneando manifiesto…"</string>
     <string name="skipping">"Omitiendo "</string>
     <string name="not_apk">": No es un archivo APK"</string>

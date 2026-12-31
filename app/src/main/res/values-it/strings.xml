@@ -24,6 +24,7 @@
     <string name="sign_failed">Errore durante la firma del file APK, il file salvato  non sarà firmato</string>
     <string name="signing">Firma APK…</string>
     <string name="saving">Salvataggio…</string>
+    <string name="removed_table_entry">"Rimozione corrispondenze-tabella: "</string>
     <string name="sanitizing_manifest">Pulizia file manifest…</string>
     <string name="skipping">"Escludo "</string>
     <string name="not_apk">: Non è un file APK</string>

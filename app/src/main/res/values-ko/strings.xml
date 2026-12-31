@@ -22,6 +22,7 @@
     <string name="sign_failed">APK 서명에 실패했습니다. 서명하지 않고 저장합니다</string>
     <string name="signing">APK 서명 중…</string>
     <string name="saving">저장 중…</string>
+    <string name="removed_table_entry">"table-entry 제거됨: "</string>
     <string name="sanitizing_manifest">manifest 정리 중…</string>
     <string name="skipping">"건너뛰는 중 "</string>
     <string name="not_apk">: APK 파일이 아님</string>

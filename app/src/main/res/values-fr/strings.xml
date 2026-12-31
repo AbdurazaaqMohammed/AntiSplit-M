@@ -28,6 +28,7 @@
     <string name="sign_failed">Échec de la signature de l\'APK, enregistrement sans signature</string>
     <string name="signing">Signature de l\'APK…</string>
     <string name="saving">Enregistrement…</string>
+    <string name="removed_table_entry">"Entrée de table supprimée : "</string>
     <string name="sanitizing_manifest">Nettoyage du manifeste…</string>
     <string name="skipping">"Ignoré "</string>
     <string name="not_apk">: Ce n\'est pas un fichier APK</string>

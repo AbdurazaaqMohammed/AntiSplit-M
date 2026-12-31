@@ -23,6 +23,7 @@
     <string name="sign_failed">Nepodarilo sa podpísať APK, ukladá sa bez podpisu</string>
     <string name="signing">Podpisovanie APK…</string>
     <string name="saving">Ukladanie…</string>
+    <string name="removed_table_entry">"Odstránená položka tabuľky: "</string>
     <string name="sanitizing_manifest">Čistenie manifestu…</string>
     <string name="skipping">"Preskakuje sa "</string>
     <string name="not_apk">: Nie je súbor APK</string>

@@ -23,6 +23,7 @@
     <string name="sign_failed">Fehler beim Signieren der APK, speichere ohne Signatur</string>
     <string name="signing">Signiere APK…</string>
     <string name="saving">Speichern…</string>
+    <string name="removed_table_entry">"Tabelleneintrag entfernt : "</string>
     <string name="sanitizing_manifest">Manifest aufräumen…</string>
     <string name="skipping">"Überspringe "</string>
     <string name="not_apk">: Keine APK-Datei</string>

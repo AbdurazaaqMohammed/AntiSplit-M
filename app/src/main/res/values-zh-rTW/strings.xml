@@ -23,6 +23,7 @@
     <string name="sign_failed">簽名APK失敗，將以未簽名狀態保存</string>
     <string name="signing">正在簽名APK…</string>
     <string name="saving">正在保存…</string>
+    <string name="removed_table_entry">"已刪除表格項目 : "</string>
     <string name="sanitizing_manifest">清理清單…</string>
     <string name="skipping">"跳過 "</string>
     <string name="not_apk">: 不是APK格式</string>

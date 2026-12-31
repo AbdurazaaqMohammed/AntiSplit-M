@@ -28,6 +28,7 @@
     <string name="sign_failed">Falha ao assinar APK, salvando sem assinar</string>
     <string name="signing">Assinando APK…</string>
     <string name="saving">Salvando…</string>
+    <string name="removed_table_entry">"Entrada de tabela removida:"</string>
     <string name="sanitizing_manifest">Limpando manifest…</string>
     <string name="skipping">"Pulando "</string>
     <string name="not_apk">: Não é um arquivo APK</string>

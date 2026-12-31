@@ -23,6 +23,7 @@
     <string name="sign_failed">APK に署名できませんでした。署名をしないで保存しました。</string>
     <string name="signing">APK を署名中…</string>
     <string name="saving">保存中…</string>
+    <string name="removed_table_entry">"削除されたテーブルエントリー : "</string>
     <string name="sanitizing_manifest">マニフェストをサニタイズ中…</string>
     <string name="skipping">"スキップ中 "</string>
     <string name="not_apk">: APK ファイルではありません</string>

@@ -24,6 +24,7 @@
     <string name="sign_failed">Failed to sign APK, saving without signing</string>
     <string name="signing">Signing APK…</string>
     <string name="saving">Saving…</string>
+    <string name="removed_table_entry">"Removed table-entry : "</string>
     <string name="sanitizing_manifest">Sanitizing manifest…</string>
     <string name="skipping">"Skipping "</string>
     <string name="not_apk">: Not an APK file</string>

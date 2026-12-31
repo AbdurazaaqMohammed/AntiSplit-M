@@ -22,6 +22,7 @@
     <string name="sign_failed">APK dosyası imzalanırken hata oluştu, kaydedilen dosya imzalanmamış olacak</string>
     <string name="signing">APK imzalanıyor…</string>
     <string name="saving">Kaydediliyor…</string>
+    <string name="removed_table_entry">"Tablo eşleşmeleri kaldırılıyor: "</string>
     <string name="sanitizing_manifest">Manifest dosyası temizleniyor…</string>
     <string name="skipping">"Atlanıyor "</string>
     <string name="not_apk">: APK dosyası değil</string>

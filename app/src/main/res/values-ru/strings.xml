@@ -216,6 +216,7 @@
     <string name="path_password_strike_through">M3.27,4.27 L19.74,20.74</string>
     <string name="pause">Кнопка паузы</string>
     <string name="pick_folder">Введите папку</string>
+    <string name="removed_table_entry">"Удалена запись в таблице : "</string>
     <string name="same">Тот же каталог, что и файл</string>
     <string name="sanitizing_manifest">Обработка манифеста…</string>
     <string name="save">сохранить</string>

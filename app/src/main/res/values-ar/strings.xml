@@ -29,6 +29,7 @@
     <string name="sign_failed">فشل في توقيع APK، يتم الحفظ بدون توقيع</string>
     <string name="signing">جارٍ توقيع APK…</string>
     <string name="saving">جارٍ الحفظ…</string>
+    <string name="removed_table_entry">"تمت إزالة إدخال الجدول: "</string>
     <string name="sanitizing_manifest">تنظيف الملف التعريفي…</string>
     <string name="skipping">"تخطي "</string>
     <string name="not_apk">: ليس ملف APK</string>

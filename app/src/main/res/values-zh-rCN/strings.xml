@@ -57,6 +57,7 @@
     <string name="pairip_warning">您尝试合并的应用使用了 Pairip/Google 加固完整性保护机制来防止被修改。除非您知道如何修改 APK 文件以绕过此保护机制，否则合并后的版本在打开时会崩溃。</string>
     <string name="pause">暂停按钮</string>
     <string name="pick_folder">选择文件夹</string>
+    <string name="removed_table_entry">已删除表项：</string>
     <string name="same">与所选文件位于同一目录</string>
     <string name="sanitizing_manifest">正在规范化清单……</string>
     <string name="save">保存</string>

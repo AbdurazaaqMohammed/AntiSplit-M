@@ -23,6 +23,7 @@
     <string name="sign_failed">Nem sikerült aláírni az APK-t, mentés aláírás nélkül</string>
     <string name="signing">APK aláírása…</string>
     <string name="saving">Mentés…</string>
+    <string name="removed_table_entry">"Eltávolított táblázatbejegyzés : "</string>
     <string name="sanitizing_manifest">Jegyzékfájl megtisztítás…</string>
     <string name="skipping">"Átugrás "</string>
     <string name="not_apk">: Nem APK fájl</string>

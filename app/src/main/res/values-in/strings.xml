@@ -22,6 +22,7 @@
     <string name="sign_failed">Gagal menandatangani APK, sedang menyimpan tanpa menandatangani</string>
     <string name="signing">Menandatangani APK…</string>
     <string name="saving">Menyimpan…</string>
+    <string name="removed_table_entry">"Entri-tabel yang dihapus : "</string>
     <string name="sanitizing_manifest">Menyanitasi manifest…</string>
     <string name="skipping">"Melewati "</string>
     <string name="not_apk">: Bukan sebuah berkas APK</string>
