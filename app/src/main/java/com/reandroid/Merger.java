@@ -29,7 +29,6 @@ import com.abdurazaaqmohammed.AntiSplit.main.MyAPKLogger;
 import com.abdurazaaqmohammed.utils.DeviceSpecsUtil;
 import com.abdurazaaqmohammed.utils.SignUtil;
 import com.abdurazaaqmohammed.utils.SplitArchive;
-import com.android.apksig.internal.apk.v1.V1SchemeSigner;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.reandroid.apk.ApkBundle;
 import com.reandroid.apk.ApkModule;
@@ -213,13 +212,6 @@ public class Merger {
 
     private File mergeAndSanitize(ApkBundle bundle, boolean force) throws Exception {
         try (ApkModule mergedModule = bundle.mergeModules(!force)) {
-            // Input signatures describe the individual splits, not this new APK.
-            mergedModule.setApkSignatureBlock(null);
-            mergedModule.getZipEntryMap().removeIf(source -> {
-                String path = source.getAlias();
-                return path.startsWith("META-INF/") && !path.endsWith("/")
-                        && !V1SchemeSigner.isJarEntryDigestNeededInManifest(path);
-            });
             ensureNativeLibraries(mergedModule, bundle);
             if (mergedModule.hasAndroidManifest())
                 sanitizeManifest(mergedModule);
