@@ -14,8 +14,8 @@ android {
         applicationId = "com.abdurazaaqmohammed.AntiSplit"
         minSdk = 19
         targetSdk = 37
-        versionCode = 62
-        versionName = "2.3.4"
+        versionCode = 63
+        versionName = "2.3.5"
         multiDexEnabled = true
         vectorDrawables.useSupportLibrary = true
     }
