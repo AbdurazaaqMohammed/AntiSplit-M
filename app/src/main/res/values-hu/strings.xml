@@ -1,31 +1,32 @@
 <resources>
     <string name="app_name" translatable="false">AntiSplit M</string>
-    <string name="merge">Válassza ki az egyesíteni kívánt split APK fájlt (APKS;APKM;XAPK)</string>
+    <string name="merge">Válasszon ki egy APKS-, APKM- vagy XAPK-archívumot. Az alap APK-t és annak részeit is kiválaszthatja együtt.</string>
     <string name="success_saved">Fájl sikeresen mentve</string>
     <string name="enable_logs">Naplók engedélyezése</string>
     <string name="ask">Mindig kérdezzen rá</string>
-    <string name="same">A kiválasztott fájl mappája</string>
-    <string name="grant_storage">Tárolási engedély szükséges a kiválasztott fájllal azonos könyvtárba való mentéshez</string>
-    <string name="no_filepath">"Nem lehet írni a fájl helyére "</string>
+    <string name="same">Ugyanaz a mappa, mint a kiválasztott fájl</string>
+    <string name="grant_storage">Engedélyezze a tárhely-hozzáférést az APK-k automatikus mentéséhez.</string>
+    <string name="no_filepath">"Nem lehet írni a fájl elérési útjára "</string>
     <string name="output">"Kimeneti könyvtár: "</string>
-    <string name="show_dialog">Párbeszédpanel megjelenítése a részek kiválasztásához</string>
+    <string name="show_dialog">Hadd válasszam ki, hogy mely részek szerepeljenek benne</string>
     <string name="nothing">Nincs semmi kiválasztva</string>
     <string name="all">Összes kijelölése</string>
-    <string name="for_device">Válassza ki az összes részt az eszköz specifikációi alapján</string>
-    <string name="lang_for_device">Válassza ki az eszköz nyelvét</string>
-    <string name="arch_for_device">Válassza ki az eszköz architektúráját</string>
-    <string name="dpi_for_device">Válassza ki az eszköz képernyőszélességeit</string>
+    <string name="for_device">Kiválasztás ehhez az eszközhöz</string>
+    <string name="lang_for_device">Eszköz nyelve</string>
+    <string name="arch_for_device">CPU-architektúra</string>
+    <string name="dpi_for_device">Képernyősűrűség</string>
     <string name="select_splits">Részek kiválasztása</string>
-    <string name="search_splits">Részek keresése</string>
-    <string name="no_matching_splits">Nincs egyező rész</string>
+    <string name="search_splits">Felosztások keresése</string>
+    <string name="no_matching_splits">Nincsenek egyező részek</string>
+    <string name="split_selection_count" translatable="false">%1$s (%2$d/%3$d)</string>
     <string name="sign_apk">APK aláírása egyesítés után</string>
-    <string name="automatically_select">Különálló részek automatikus kiválasztása az eszköz specifikációi alapján</string>
+    <string name="automatically_select">Automatikusan válassza ki a felosztásokat ehhez az eszközhöz</string>
     <string name="sign_failed">Nem sikerült aláírni az APK-t, mentés aláírás nélkül</string>
     <string name="signing">APK aláírása…</string>
     <string name="saving">Mentés…</string>
-    <string name="removed_table_entry">"Eltávolított táblázatbejegyzés : "</string>
+    <string name="removed_table_entry">"Táblázatbejegyzés eltávolítva : "</string>
     <string name="sanitizing_manifest">Jegyzékfájl megtisztítás…</string>
-    <string name="skipping">"Átugrás "</string>
+    <string name="skipping">"Kihagyás "</string>
     <string name="not_apk">: Nem APK fájl</string>
     <string name="unselected">: Nem kiválasztott</string>
     <string name="searching">APK-fájlok keresése…</string>
@@ -47,7 +48,7 @@
     <string name="copy_log">Napló másolása</string>
     <string name="pause">Szünet gomb</string>
     <string name="copied_log">Napló másolva</string>
-    <string name="select_from_installed_apps">Telepített alkalmazás kiválasztása</string>
+    <string name="select_from_installed_apps">Válasszon egy telepített alkalmazást</string>
     <string name="app_icon_list_label">Alkalmazás ikon</string>
     <string name="install">Telepítés</string>
     <string name="black_theme">Fekete téma</string>
@@ -60,12 +61,12 @@
     <string name="file_save_method">Fájl mentési mód</string>
     <string name="pick_folder">Mappa kiválasztása</string>
     <string name="not_split">Ez nem tűnik split APK-nak (%1$s)</string>
-    <string name="merged">Sikeres egyesítés, válassza ki a mentés helyét</string>
+    <string name="merged">Válassza ki az APK mentési helyét</string>
     <string name="save">Mentés</string>
-    <string name="check_file_valid">"Kérjük, ellenőrizze, hogy a kiválasztott fájl érvényes ZIP/split APK-e (Próbálja meg megnyitni a fájlkezelőben vagy telepíteni). Amennyiben már telepítette, de továbbra is hibaüzenetet kap, próbálja meg a funkciót "</string> <!-- select_from_installed_apps -->
-    <string name="select_compression_level">Tömörítési szint kiválasztása</string><!-- lower = faster, higher = smaller file -->
+    <string name="check_file_valid">"Kérjük, ellenőrizze, hogy a kiválasztott fájl érvényes ZIP/split APK-e (Próbálja meg megnyitni a fájlkezelőben vagy telepíteni). Amennyiben már telepítette, de továbbra is hibaüzenetet kap, kérjük, próbálja meg a funkciót"</string> <!-- select_from_installed_apps -->
+    <string name="select_compression_level">Válassza ki a tömörítési szintet</string><!-- lower = faster, higher = smaller file -->
     <string name="default_c">Alapértelmezett</string>
-    <string name="merge_action">Válasszon split APK-t</string>
+    <string name="merge_action">Válasszon fájlokat</string>
     <string name="theme">Téma</string>
     <string name="search">Alkalmazások keresése</string>
     <string name="sort">Rendezés</string>
@@ -75,6 +76,8 @@
     <string name="changelog">Változásnapló</string>
     <string name="github_release">Ugrás a GitHub kiadásra</string>
     <string name="update_check_failed">Nem sikerült ellenőrizni a frissítéseket</string>
+    <string name="link_open_failed">Nem sikerült megnyitni ezt a linket.</string>
+    <string name="update_download_failed">Nem sikerült elindítani a frissítés letöltését.</string>
     <string name="out_of_memory_title">Nincs elég memória</string>
     <string name="out_of_memory_message">A kiválasztott alkalmazás túl nagy az ezen az eszközön való egyesítéshez. Zárja be a többi alkalmazást, távolítsa el a felesleges részeket, vagy próbálja újra egy több szabad memóriával rendelkező eszközzel.</string>
     <string name="install_failed">Nem található alkalmazás a jelenlegi APK telepítéséhez</string>
