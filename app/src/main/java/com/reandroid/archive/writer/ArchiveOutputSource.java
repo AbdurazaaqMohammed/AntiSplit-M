@@ -30,6 +30,7 @@ import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.util.zip.CRC32;
 import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
 
@@ -93,17 +94,36 @@ public class ArchiveOutputSource extends FileOutputSource {
         // The method and sizes must be final before alignment and descriptor factories.
         writeLFH(output, aligner);
         header.setFileOffset(output.position());
-        inflateStored(source, output.getOutputStream());
+        inflateChecked(source, output.getOutputStream(), deferredSize, deferredCompressedSize, deferredCrc);
         getInputSource().disposeInputSource();
         writeDD(output);
     }
 
-    private void inflateStored(ArchiveFileEntrySource source, OutputStream output) throws IOException {
+    @Override
+    void writeInput(OutputStream output) throws IOException {
+        // Recompression must not replace a corrupt entry's checksum with a valid one.
+        // A transforming subclass still owns its write() implementation.
+        InputSource source = getInputSource();
+        while (source.getClass() == RenamedInputSource.class)
+            source = ((RenamedInputSource<?>) source).getInputSource();
+        if (source.getClass() == ArchiveFileEntrySource.class && getInputSource().getMethod() == Archive.DEFLATED) {
+            ArchiveFileEntrySource archived = (ArchiveFileEntrySource) source;
+            ArchiveEntry entry = archived.getArchiveEntry();
+            if (entry.getMethod() == Archive.DEFLATED) {
+                inflateChecked(archived, output, entry.getSize(), entry.getCompressedSize(), entry.getCrc());
+                return;
+            }
+        }
+        super.writeInput(output);
+    }
+
+    private static void inflateChecked(ArchiveFileEntrySource source, OutputStream output,
+            long size, long compressedSize, long expectedCrc) throws IOException {
         Inflater inflater = new Inflater(true);
         CRC32 crc = new CRC32();
         byte[] compressed = new byte[64 * 1024];
         byte[] uncompressed = new byte[64 * 1024];
-        long remaining = deferredCompressedSize;
+        long remaining = compressedSize;
         long written = 0;
         boolean sentinelSupplied = false;
         try (InputStream input = source.getZipSource().getInputStream(
@@ -113,7 +133,7 @@ public class ArchiveOutputSource extends FileOutputSource {
                 if (inflater.needsInput()) {
                     if (remaining == 0) {
                         if (sentinelSupplied) {
-                            throw new IOException("Truncated native library DEFLATE stream");
+                            throw new IOException("Truncated APK entry DEFLATE stream");
                         }
                         // nowrap zlib can require one dummy byte. It is not archive data:
                         // never read beyond the compressed slice into a descriptor.
@@ -123,7 +143,7 @@ public class ArchiveOutputSource extends FileOutputSource {
                     } else {
                         int count = input.read(compressed, 0, (int) Math.min(compressed.length, remaining));
                         if (count <= 0) {
-                            throw new IOException("Native library input ended or made no progress");
+                            throw new IOException("APK entry ended or made no progress");
                         }
                         remaining -= count;
                         inflater.setInput(compressed, 0, count);
@@ -134,10 +154,10 @@ public class ArchiveOutputSource extends FileOutputSource {
                 try {
                     count = inflater.inflate(uncompressed);
                 } catch (DataFormatException exception) {
-                    throw new IOException("Invalid native library DEFLATE stream", exception);
+                    throw new IOException("Invalid APK entry DEFLATE stream", exception);
                 }
-                if (count > deferredSize - written) {
-                    throw new IOException("Native library exceeds declared size");
+                if (count > size - written) {
+                    throw new IOException("APK entry exceeds declared size");
                 }
                 checkInterrupted();
                 if (count > 0) {
@@ -146,16 +166,16 @@ public class ArchiveOutputSource extends FileOutputSource {
                     written += count;
                 } else if (!inflater.finished() && (inflater.needsDictionary() ||
                         inflater.getBytesRead() == before && !inflater.needsInput())) {
-                    throw new IOException("Native library inflater made no progress");
+                    throw new IOException("APK entry inflater made no progress");
                 }
             }
             // An unused synthetic sentinel is allowed; unused archived bytes are not.
             if (remaining != 0 || (!sentinelSupplied && inflater.getRemaining() != 0) ||
-                    inflater.getBytesRead() != deferredCompressedSize || written != deferredSize) {
-                throw new IOException("Native library size mismatch");
+                    inflater.getBytesRead() != compressedSize || written != size) {
+                throw new IOException("APK entry size mismatch");
             }
-            if (crc.getValue() != deferredCrc) {
-                throw new IOException("Native library CRC mismatch");
+            if (crc.getValue() != expectedCrc) {
+                throw new IOException("APK entry CRC mismatch");
             }
         } finally {
             inflater.end();
@@ -164,7 +184,7 @@ public class ArchiveOutputSource extends FileOutputSource {
 
     private static void checkInterrupted() throws InterruptedIOException {
         if (Thread.currentThread().isInterrupted()) {
-            throw new InterruptedIOException("Native library conversion cancelled");
+            throw new InterruptedIOException("APK entry conversion cancelled");
         }
     }
 
@@ -177,6 +197,11 @@ public class ArchiveOutputSource extends FileOutputSource {
         ZipFileInput zipFileInput = entrySource.getZipSource();
         LocalFileHeader lfh = entrySource.getArchiveEntry().getLocalFileHeader();
         if(lfh.getMethod() != getInputSource().getMethod()){
+            return null;
+        }
+        // A raw copy would bypass the requested DEFLATE level, including level 0.
+        if (lfh.getMethod() == Archive.DEFLATED && getCompressionLevel() != Deflater.DEFAULT_COMPRESSION
+                && !ZipAligner.PREDICATE_NATIVE_LIBS.test(getInputSource().getAlias())) {
             return null;
         }
         return new EntryBuffer(zipFileInput,

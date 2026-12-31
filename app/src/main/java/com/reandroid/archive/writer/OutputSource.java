@@ -72,7 +72,7 @@ class OutputSource {
             // Coalesce serializer writes before CRC accounting and compression.
             // Do not close this chain: the destination belongs to the ZIP writer.
             BufferedOutputStream serialized = new BufferedOutputStream(entryStream, 64 * 1024);
-            inputSource.write(serialized);
+            writeInput(serialized);
             serialized.flush();
             if (deflateCounter != null) {
                 deflateCounter.getOutputStream().finish();
@@ -96,6 +96,11 @@ class OutputSource {
         }
         inputSource.disposeInputSource();
     }
+
+    void writeInput(OutputStream output) throws IOException {
+        getInputSource().write(output);
+    }
+
     void writeCEH(ZipOutput zipOutput, CentralEntryHeader.DirectoryWriter directory) throws IOException{
         LocalFileHeader lfh = getLocalFileHeader();
         if (headerInterceptor == null) {

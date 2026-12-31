@@ -60,11 +60,68 @@ public final class ArchiveWriteTest {
             throw new AssertionError("descriptor copy");
     }
 
+    private static void compressionLevels(File zip, File out) throws IOException {
+        byte[] bytes = new byte[256 * 1024];
+        Arrays.fill(bytes, (byte) 'a');
+        CRC32 crc = new CRC32();
+        crc.update(bytes);
+        String name = "assets/repeated";
+        ZipEntry original = new ZipEntry(name);
+        try (ZipOutputStream stream = new ZipOutputStream(new FileOutputStream(zip))) {
+            stream.setLevel(Deflater.BEST_SPEED);
+            stream.putNextEntry(original);
+            stream.write(bytes);
+            stream.closeEntry();
+        }
+        for (int level : new int[]{Deflater.DEFAULT_COMPRESSION, 0, 9}) {
+            try (ArchiveFile archive = new ArchiveFile(zip)) {
+                ApkFileWriter writer = new ApkFileWriter(out, archive.getInputSources());
+                writer.setCompressionLevel(level);
+                writer.write();
+            }
+            try (ZipFile file = new ZipFile(out)) {
+                ZipEntry entry = file.getEntry(name);
+                long size = entry.getCompressedSize();
+                if (entry.getMethod() != ZipEntry.DEFLATED || entry.getCrc() != crc.getValue()
+                        || (level == -1 && size != original.getCompressedSize())
+                        || (level == 0 && size < bytes.length)
+                        || (level == 9 && size >= original.getCompressedSize()))
+                    throw new AssertionError("Level " + level + ": compressed size " + size
+                            + ", original " + original.getCompressedSize());
+                try (DataInputStream stream = new DataInputStream(file.getInputStream(entry))) {
+                    byte[] copy = new byte[bytes.length];
+                    stream.readFully(copy);
+                    if (stream.read() != -1 || !Arrays.equals(bytes, copy))
+                        throw new AssertionError("Changed bytes at level " + level);
+                }
+            }
+        }
+        System.out.println("PASS deflated asset rewrite: default, 0 and 9");
+        for (String failure : new String[]{"CRC mismatch", "exceeds declared size", "size mismatch"}) {
+            try (ArchiveFile archive = new ArchiveFile(zip)) {
+                ArchiveEntry entry = archive.getFiles().next();
+                if (failure.startsWith("CRC")) entry.setCrc(entry.getCrc() ^ 1);
+                else entry.setSize(bytes.length + (failure.startsWith("exceeds") ? -1 : 1));
+                ApkFileWriter writer = new ApkFileWriter(out, archive.getInputSources());
+                writer.setCompressionLevel(9);
+                try {
+                    writer.write();
+                    throw new AssertionError("Recompression accepted " + failure);
+                } catch (IOException expected) {
+                    if (!expected.getMessage().contains(failure)) throw expected;
+                }
+                if (writer.getZipOutput().isOpen()) throw new AssertionError("Open output after " + failure);
+            }
+        }
+        System.out.println("PASS recompression rejects CRC and size mismatches");
+    }
+
     public static void main(String[] args) throws Exception {
         centralRecords();
         File dir = Files.createTempDirectory("as-write").toFile();
         File zip = new File(dir, "test.apk"), out = new File(dir, "output.apk");
         try {
+            compressionLevels(zip, out);
             Random random = new Random(35);
             byte[] bytes = new byte[512 * 1024 + 79];
             random.nextBytes(bytes);
