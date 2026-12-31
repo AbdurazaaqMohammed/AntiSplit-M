@@ -39,26 +39,6 @@ not executable, and copied app code does not establish fixture installability.
 Every round checks DEX/native bytes and Android resource resolution outside
 timing, including distinct French values and default fallback for omitted IDs.
 
-## Compare resource-table work in one process
-
-Use the `assets` directory from a completed run. Replace `<GUID>` with the run ID.
-
-```powershell
-$assets = 'build/complete-benchmark/<GUID>/assets'
-$classes = 'app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes'
-$android = "$env:LOCALAPPDATA/Android/Sdk/platforms/android-28/android.jar"
-$out = 'build/paired-table'
-New-Item -ItemType Directory -Force $out | Out-Null
-javac -encoding UTF-8 -cp "$classes;$android" -d $out scripts/benchmarks/complete/BundleTableBench.java
-java -Xmx96m -cp "$out;$classes;$android" BundleTableBench $assets 12 30
-```
-
-The last two arguments are warmup pairs and measured pairs. Each pair runs
-both paths on fresh modules and alternates which path runs first. Timing starts
-after loading the manifests and ends after writing `resources.arsc` to memory.
-Every table must match the first table byte for byte. This test does not time
-archive extraction, writing the final APK, signing, or saving.
-
 ## Safety and limits
 
 The runner must restore the candidate APK and the original preferences before
@@ -124,6 +104,7 @@ staged preferences before replacement, and bounds bridge subprocess calls.
 Another attempt caught unnamed generated resources; fixture creation now
 checks serialized names and values before changing the installed app.
 Failed attempts are not included in the timing table.
+<<<<<<< HEAD
 
 ## Base-table reuse comparison (API 37)
 
@@ -171,3 +152,5 @@ Timing varied. One candidate warmup took 17.75 seconds, and both builds had
 measured rounds over one second. These results apply to the generated archive,
 not to all devices or the final save. [Separate writer measurements](../dexmerge/README.md#resource-strings-zip-headers-and-path-processing)
 were mixed. Local logs: `build/complete-benchmark/0aef4ad3de4e4fc3b0757604e1b079a4/`.
+=======
+>>>>>>> parent of 9834966 (Reuse base resource tables, retain shared XML and speed up ABI fallback)

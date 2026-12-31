@@ -40,5 +40,5 @@ Invoke-Native -Executable $adb -NativeArguments @('-s', $Serial, 'shell', "mkdir
 Invoke-Native -Executable $adb -NativeArguments @('-s', $Serial, 'push', "$dir/tests-dex.jar", "$remote/tests.jar")
 Invoke-Native -Executable $adb -NativeArguments @('-s', $Serial, 'push', $apk, "$remote/app.apk")
 Invoke-Native -Executable $adb -NativeArguments @('-s', $Serial, 'shell', "CLASSPATH='$remote/tests.jar`:$remote/app.apk' app_process /system/bin dev.antisplit.regression.ArchitectureFallbackTest") | Tee-Object "$dir/ArchitectureFallbackTest.log"
-if (-not (Select-String -Quiet -Path "$dir/ArchitectureFallbackTest.log" -Pattern '^PASS ArchitectureFallbackTest checks=9 ')) { throw 'No PASS result' }
+if (-not (Select-String -Quiet -Path "$dir/ArchitectureFallbackTest.log" -Pattern '^PASS ArchitectureFallbackTest checks=8 ')) { throw 'No PASS result' }
 Write-Output "Device scratch: $remote"

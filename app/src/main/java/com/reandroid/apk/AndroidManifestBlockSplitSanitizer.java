@@ -16,8 +16,15 @@
 package com.reandroid.apk;
 
 import com.reandroid.app.AndroidManifest;
+import com.reandroid.arsc.chunk.TableBlock;
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock;
+import com.reandroid.arsc.chunk.xml.ResXmlAttribute;
+import com.reandroid.arsc.chunk.xml.ResXmlElement;
+import com.reandroid.arsc.model.ResourceEntry;
+import com.reandroid.arsc.value.Entry;
+import com.reandroid.arsc.value.ValueType;
 import com.reandroid.utils.collection.CollectionUtil;
+import com.reandroid.utils.collection.ComputeIterator;
 import com.reandroid.xml.XMLPath;
 
 import java.util.Set;
@@ -27,6 +34,7 @@ public class AndroidManifestBlockSplitSanitizer {
     private boolean mEnabled;
     private final Set<XMLPath> removeAttributeList;
     private final Set<XMLPath> removeElementList;
+    private final XMLPath splitsPath;
 
     public AndroidManifestBlockSplitSanitizer() {
         this.mEnabled = true;
@@ -48,10 +56,10 @@ public class AndroidManifestBlockSplitSanitizer {
 
         XMLPath appMetaDataName = AndroidManifest.PATH_APPLICATION_META_DATA_NAME;
 
+        this.splitsPath = appMetaDataName.value("com.android.vending.splits");
+
         this.removeElementList = CollectionUtil.asHashSet(
                 AndroidManifest.PATH_MANIFEST.element(AndroidManifest.TAG_uses_split),
-                // Remove the declaration only. Other IDs or app code may use its XML.
-                appMetaDataName.value("com.android.vending.splits"),
                 appMetaDataName.alternateValue("com.android.vending.splits.required"),
                 appMetaDataName.alternateValue("com.android.stamp.source"),
                 appMetaDataName.alternateValue("com.android.stamp.type"),
@@ -85,6 +93,7 @@ public class AndroidManifestBlockSplitSanitizer {
             return false;
         }
         boolean result = sanitize(manifestBlock);
+        result = deleteSplitsXml(apkModule, manifestBlock) || result;
         apkModule.setExtractNativeLibs(manifestBlock.isExtractNativeLibs());
         return result;
     }
@@ -99,6 +108,35 @@ public class AndroidManifestBlockSplitSanitizer {
         result = removeAttributes(manifestBlock);
         result = removeElements(manifestBlock) || result;
         return result;
+    }
+    private boolean deleteSplitsXml(ApkModule apkModule, AndroidManifestBlock manifestBlock) {
+        ResXmlElement element = manifestBlock.getNamedElement(AndroidManifest.PATH_APPLICATION_META_DATA,
+                "com.android.vending.splits");
+        if (element == null) {
+            return false;
+        }
+        ResXmlAttribute attribute = element.searchAttributeByResourceId(AndroidManifest.ID_resource);
+        if (attribute == null) {
+            attribute = element.searchAttributeByResourceId(AndroidManifest.ID_value);
+        }
+        if (attribute == null || attribute.getValueType() != ValueType.REFERENCE) {
+            return false;
+        }
+        TableBlock tableBlock = apkModule.getTableBlock();
+        if (tableBlock == null) {
+            return false;
+        }
+        ResourceEntry resourceEntry = tableBlock.getResource(attribute.getData());
+        if (resourceEntry == null) {
+            return false;
+        }
+        element.removeSelf();
+        String path = CollectionUtil.getFirst(ComputeIterator.of(
+                resourceEntry.iterator(true), Entry::getValueAsString));
+        if (path != null) {
+            return apkModule.removeResFile(path, false);
+        }
+        return true;
     }
     private boolean removeAttributes(AndroidManifestBlock manifestBlock) {
         boolean results = false;
