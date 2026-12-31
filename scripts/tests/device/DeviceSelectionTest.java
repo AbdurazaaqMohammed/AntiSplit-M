@@ -35,6 +35,7 @@ public final class DeviceSelectionTest {
         System.out.println("PASS exact ABI, density, locale and nested paths");
 
         List<String> regional = Arrays.asList("config.b+es+Latn+MX.apk", "config.b+es+419.apk",
+                "base-b+es+Latn+MX.apk", "base.config.b+es+419.apk", "base-es-r419.apk",
                 "config.es_rMX.apk", "config.es-r419.apk");
         List<String> malformed = Arrays.asList("config.b+es+MX+Latn.apk", "config.es-419.apk",
                 "config.es_rMX-extra.apk", "config.b+zz+Latn+MX.apk");
@@ -47,6 +48,23 @@ public final class DeviceSelectionTest {
         for (String name : malformed)
             check(!matches.language(name) && other.includes(name), "unknown qualifier: " + name);
         System.out.println("PASS BCP47 and legacy regions, malformed and unknown qualifiers");
+
+        for (String pair : Arrays.asList("id/in", "he/iw", "yi/ji")) {
+            String[] codes = pair.split("/");
+            List<String> aliases = Arrays.asList("config." + codes[0] + ".apk", "base-b+" + codes[1] + ".apk");
+            other = new DeviceSpecsUtil.Selection(aliases, "x86", "hdpi", "en");
+            for (String code : codes) {
+                matches = new DeviceSpecsUtil.Selection(aliases, "x86", "hdpi", code);
+                for (String name : aliases)
+                    check(matches.language(name) && !other.includes(name), code + ": " + name);
+            }
+        }
+        System.out.println("PASS legacy and modern language aliases in both directions");
+
+        check(!DeviceSpecsUtil.isArchitecture("feature.foox86.apk")
+                && !DeviceSpecsUtil.isArchitecture("config.mipsum.apk"), "incidental ABI substring");
+        check("x86_64".equals(DeviceSpecsUtil.extractAbi("split_feature_x86-64.apk"))
+                && "arm64-v8a".equals(DeviceSpecsUtil.extractAbi("camera-arm64.v8a.apk")), "feature ABI aliases");
 
         List<String> features = Arrays.asList("split_feature_camera.apk", "config.unknown.apk",
                 "split_feature_x86.apk", "split_feature_en.apk", "split_feature_hdpi.apk",

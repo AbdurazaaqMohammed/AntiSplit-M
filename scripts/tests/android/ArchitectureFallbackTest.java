@@ -41,6 +41,16 @@ public final class ArchitectureFallbackTest {
         List<String> aliases = list("base.apk", "a/config.arm64_v8a.apk",
                 "b/config.ARM64-V8A.apk", "c\\config.arm64.v8a.apk", "config.en.apk");
         check("nested paths and ABI aliases", aliases, aliases.subList(1, aliases.size()), list("config.en.apk"));
+        check("incidental ABI substrings do not suppress fallback",
+                list("base.apk", "feature.foox86.apk", "config.mipsum.apk", "config.arm64_v8a.apk",
+                        "camera-arm64.v8a.apk", "config.en.apk"),
+                list("config.arm64_v8a.apk", "camera-arm64.v8a.apk", "config.en.apk"), list("config.en.apk"));
+        check("feature name with ABI token does not replace a configuration split",
+                list("base.apk", "split_feature_x86.apk", "config.arm64_v8a.apk", "config.en.apk"),
+                list("config.arm64_v8a.apk", "config.en.apk"), list("config.en.apk"));
+        check("feature-only aliases still support native fallback",
+                list("base.apk", "camera-arm64.v8a.apk", "config.en.apk"),
+                list("camera-arm64.v8a.apk", "config.en.apk"), list("config.en.apk"));
         List<String> duplicates = list("a/config.arm64_v8a.apk", "a/config.arm64_v8a.apk",
                 "b/config.ARM64-V8A.apk", "c\\config.arm64.v8a.apk", "config.en.apk");
         check("all matching exclusions including duplicates", aliases, duplicates, list("config.en.apk"));

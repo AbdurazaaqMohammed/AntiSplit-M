@@ -29,6 +29,7 @@ import com.abdurazaaqmohammed.AntiSplit.main.MyAPKLogger;
 import com.abdurazaaqmohammed.utils.DeviceSpecsUtil;
 import com.abdurazaaqmohammed.utils.SignUtil;
 import com.abdurazaaqmohammed.utils.SplitArchive;
+import com.android.apksig.internal.apk.v1.V1SchemeSigner;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.reandroid.apk.ApkBundle;
 import com.reandroid.apk.ApkModule;
@@ -86,6 +87,7 @@ public class Merger {
             boolean force) throws Exception {
         logger.logMessage(R.string.searching);
         try (ApkBundle bundle = new ApkBundle(compressionLevel)) {
+            bundle.setAPKLogger(logger);
             if (splitApkUri == null) {
                 bundle.loadApkDirectory(workingDirectory);
             } else {
@@ -179,9 +181,16 @@ public class Merger {
         if (excludedSplits == null)
             return null;
         List<String> archSplits = new ArrayList<>();
+        boolean foundConfig = false;
         for (String name : entries) {
-            if (DeviceSpecsUtil.isArchitecture(name))
+            // Only use ambiguous feature aliases if there are no explicit ABI configs.
+            if (DeviceSpecsUtil.isArchitectureConfig(name)) {
+                if (!foundConfig) archSplits.clear();
+                foundConfig = true;
                 archSplits.add(name);
+            } else if (!foundConfig && DeviceSpecsUtil.isArchitecture(name)) {
+                archSplits.add(name);
+            }
         }
         if (archSplits.isEmpty())
             return excludedSplits;
@@ -204,6 +213,13 @@ public class Merger {
 
     private File mergeAndSanitize(ApkBundle bundle, boolean force) throws Exception {
         try (ApkModule mergedModule = bundle.mergeModules(!force)) {
+            // Input signatures describe the individual splits, not this new APK.
+            mergedModule.setApkSignatureBlock(null);
+            mergedModule.getZipEntryMap().removeIf(source -> {
+                String path = source.getAlias();
+                return path.startsWith("META-INF/") && !path.endsWith("/")
+                        && !V1SchemeSigner.isJarEntryDigestNeededInManifest(path);
+            });
             ensureNativeLibraries(mergedModule, bundle);
             if (mergedModule.hasAndroidManifest())
                 sanitizeManifest(mergedModule);

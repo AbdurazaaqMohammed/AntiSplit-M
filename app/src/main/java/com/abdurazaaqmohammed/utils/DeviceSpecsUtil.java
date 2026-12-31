@@ -12,6 +12,7 @@ import com.reandroid.apk.APKLogger;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -37,12 +38,20 @@ public class DeviceSpecsUtil {
             "armeabi", "x86", "mips"
     };
     private static final String[] COMPACT_ABIS = new String[KNOWN_ABIS.length];
+    private static final Pattern[] ABI_TOKENS = new Pattern[KNOWN_ABIS.length];
     static {
-        for (int i = 0; i < KNOWN_ABIS.length; i++)
+        for (int i = 0; i < KNOWN_ABIS.length; i++) {
             COMPACT_ABIS[i] = compactAbi(KNOWN_ABIS[i]);
+            String alias = KNOWN_ABIS[i].replaceAll("[-_]", "[^a-z0-9]*");
+            ABI_TOKENS[i] = Pattern.compile("(?:^|[^a-z0-9])" + alias + "(?:$|[^a-z0-9])");
+        }
     }
     private static final Set<String> ISO_LANGUAGES =
             new HashSet<>(Arrays.asList(Locale.getISOLanguages()));
+    static {
+        // Some Android versions list only the legacy spellings.
+        Collections.addAll(ISO_LANGUAGES, "id", "he", "yi");
+    }
     private static final Pattern CONFIG_PREFIX = Pattern.compile(
             "^(?:base[._-](?:config[._-])?|config[._-]|split[._-](?:config[._-])?)");
     private static final Pattern BCP47_LANGUAGE = Pattern.compile(
@@ -63,7 +72,6 @@ public class DeviceSpecsUtil {
     public DeviceSpecsUtil(Context context, APKLogger logger) {
         this.context = context;
         this.logger = logger;
-        // LocaleHelper changes the process default for the app UI, not the device.
         Configuration system = Resources.getSystem().getConfiguration();
         Locale locale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
                 ? system.getLocales().get(0) : system.locale;
@@ -96,6 +104,7 @@ public class DeviceSpecsUtil {
         private final boolean abiFallback;
 
         Selection(List<String> splits, String abi, String density, String language) {
+            language = canonicalLanguage(language);
             String deviceAbi = compactAbi(abi);
             List<String> allAbis = new ArrayList<>();
             Map<String, DensityGroup> densityGroups = new HashMap<>();
@@ -171,8 +180,17 @@ public class DeviceSpecsUtil {
         Pattern pattern = qualifier.startsWith("b+") ? BCP47_LANGUAGE : LEGACY_LANGUAGE;
         Matcher match = pattern.matcher(qualifier);
         if (!match.matches()) return null;
-        String language = match.group(1);
+        String language = canonicalLanguage(match.group(1));
         return ISO_LANGUAGES.contains(language) ? language : null;
+    }
+
+    private static String canonicalLanguage(String language) {
+        switch (language) {
+            case "in": return "id";
+            case "iw": return "he";
+            case "ji": return "yi";
+            default: return language;
+        }
     }
 
     /** Returns the best architecture split to keep when all were deselected. */
@@ -231,17 +249,20 @@ public class DeviceSpecsUtil {
         return extractAbi(splitName) != null;
     }
 
+    /** A whole configuration qualifier is stronger evidence than a token in a feature name. */
+    public static boolean isArchitectureConfig(String splitName) {
+        return isKnownCompactAbi(compactAbi(configurationQualifier(splitName)));
+    }
+
     /**
-     * Extracts a canonical ABI from a split file name. All non alphanumeric
-     * characters are ignored, so "arm64_v8a", "arm64-v8a" and "arm64.v8a"
-     * all resolve to "arm64-v8a".
+     * Match whole ABI tokens, including feature aliases such as camera-arm64_v8a.
      */
     public static String extractAbi(String splitName) {
         if (splitName == null)
             return null;
-        String compact = compactAbi(leaf(splitName));
-        for (int i = 0; i < COMPACT_ABIS.length; i++) {
-            if (compact.contains(COMPACT_ABIS[i]))
+        String name = leaf(splitName).toLowerCase(Locale.ROOT);
+        for (int i = 0; i < ABI_TOKENS.length; i++) {
+            if (ABI_TOKENS[i].matcher(name).find())
                 return KNOWN_ABIS[i];
         }
         return null;
@@ -297,7 +318,7 @@ public class DeviceSpecsUtil {
     }
 
     private static boolean isLanguageQualifier(String value) {
-        return BASE_LANGUAGE.matcher(value).matches();
+        return BASE_LANGUAGE.matcher(value).matches() || configurationLanguage(value) != null;
     }
 
     private static String primaryAbi() {

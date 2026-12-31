@@ -258,6 +258,7 @@ public final class MergeController {
         Merger merger = new Merger(newWorkingDirectory(), deviceSpecs, activity,
                 activity.getResources(), logger, settings.compressionLevel);
         try (ApkBundle bundle = new ApkBundle(settings.compressionLevel)) {
+            bundle.setAPKLogger(logger);
             // PackageManager can grant read access to the APKs without allowing
             // directory listing. Only include files belonging to this install.
             bundle.addModule(ApkModule.loadApkFile(new File(app.sourceDir), "base"));
