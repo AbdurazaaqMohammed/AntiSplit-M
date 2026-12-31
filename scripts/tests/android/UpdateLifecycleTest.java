@@ -86,7 +86,48 @@ public final class UpdateLifecycleTest {
             main(instrumentation, () -> call(retained[0], "setPendingRequest", new Class<?>[]{request}, previous[0]));
         }
         main(instrumentation, () -> checkState(loader, type, request, pending));
+        main(instrumentation, () -> checkDelayedResults(activities.current(), loader));
         main(instrumentation, () -> checkDownloadReceiver(activities.current(), loader, type));
+    }
+
+    private static void checkDelayedResults(Activity activity, ClassLoader loader) throws Exception {
+        Class<?> util = Class.forName("com.abdurazaaqmohammed.utils.UpdateUtil", true, loader);
+        Method result = util.getDeclaredMethod("updateResult", activity.getClass(), boolean.class,
+                String.class, Runnable.class);
+        result.setAccessible(true);
+        Object settings = call(activity, "getSettings", new Class<?>[0]);
+        Field enabled = settings.getClass().getField("checkForUpdates");
+        Field last = settings.getClass().getField("lastVersionChecked");
+        boolean originalEnabled = enabled.getBoolean(settings);
+        Object originalLast = last.get(settings);
+        Queue ui = new Queue();
+        int[] shown = new int[2];
+        Runnable automatic = () -> shown[0]++;
+        Runnable manual = () -> shown[1]++;
+        try {
+            enabled.setBoolean(settings, true);
+            last.set(settings, null);
+            ui.execute((Runnable) result.invoke(null, activity, false, "2.99", automatic));
+            ui.execute((Runnable) result.invoke(null, activity, true, "2.99", manual));
+            enabled.setBoolean(settings, false);
+            ui.drain();
+            if (shown[0] != 0 || shown[1] != 1)
+                throw new AssertionError("Opt-out must suppress only the delayed automatic result");
+
+            enabled.setBoolean(settings, true);
+            ui.execute((Runnable) result.invoke(null, activity, false, "2.99", automatic));
+            ui.execute((Runnable) result.invoke(null, activity, true, "2.99", manual));
+            last.set(settings, "2.99");
+            ui.drain();
+            if (shown[0] != 0 || shown[1] != 2)
+                throw new AssertionError("Seen version must suppress only the delayed automatic result");
+            ui.execute((Runnable) result.invoke(null, activity, false, "2.100", automatic));
+            ui.drain();
+            if (shown[0] != 1) throw new AssertionError("Unseen automatic result suppressed");
+        } finally {
+            enabled.setBoolean(settings, originalEnabled);
+            last.set(settings, originalLast);
+        }
     }
 
     private static void checkDownloadReceiver(Activity activity, ClassLoader loader, Class<?> type) throws Exception {

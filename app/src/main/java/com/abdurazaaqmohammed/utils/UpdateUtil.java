@@ -59,12 +59,8 @@ public class UpdateUtil {
                         UiFeedback.show(activity, R.string.no_update_found);
                     return;
                 }
-                if (!manualCheck
-                        && release.version.equals(activity.getSettings().lastVersionChecked))
-                    return;
-
-                Resources resources = activity.getResources();
-                activity.getHandler().post(() -> showUpdateDialog(activity, release, resources));
+                activity.getHandler().post(updateResult(activity, manualCheck, release.version,
+                        () -> showUpdateDialog(activity, release)));
             } catch (Exception e) {
                 if (manualCheck)
                     UiFeedback.show(activity, R.string.update_check_failed);
@@ -72,11 +68,20 @@ public class UpdateUtil {
         });
     }
 
-    private static void showUpdateDialog(MainActivity activity, ReleaseInfo release,
-            Resources resources) {
-        if (activity.isFinishing() || activity.isDestroyed())
-            return;
+    private static Runnable updateResult(MainActivity activity, boolean manualCheck,
+            String version, Runnable present) {
+        return () -> {
+            if (activity.isFinishing() || activity.isDestroyed())
+                return;
+            if (!manualCheck && (!activity.getSettings().checkForUpdates
+                    || version.equals(activity.getSettings().lastVersionChecked)))
+                return;
+            present.run();
+        };
+    }
 
+    private static void showUpdateDialog(MainActivity activity, ReleaseInfo release) {
+        Resources resources = activity.getResources();
         String lineBreak = "<br />";
         CharSequence message = Html.fromHtml(resources.getString(R.string.new_ver)
                 + " (" + Html.escapeHtml(release.version) + ")" + lineBreak + lineBreak
