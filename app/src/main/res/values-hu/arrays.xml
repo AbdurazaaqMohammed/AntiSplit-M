@@ -1,0 +1,53 @@
+<resources>
+    <!--You don't need to translate anything here-->
+    <string-array name="langs_display">
+        <item>@string/lang_for_device</item>
+        <item>Arab</item>  <!-- ar -->
+        <item>Angol</item>   <!-- en -->
+        <item>Spanyol</item>   <!-- es -->
+        <item>Német</item>   <!-- de -->
+        <item>Francia</item>  <!-- fr -->
+        <item>Magyar</item>  <!-- hu -->
+        <item>Indonéz</item>  <!-- id -->
+        <item>Japán</item>  <!-- ja -->
+        <item>Olasz</item>  <!-- it -->
+        <item>Koreai</item>  <!-- ko -->
+        <item>Lengyel</item>  <!-- pl -->
+        <item>Szlovák</item>  <!-- sk -->
+        <item>Portugál (Brazília)</item> <!-- pt-BR -->
+        <item>Portugál (Portugália)</item> <!-- pt-PT -->
+        <item>Orosz</item>  <!-- ru -->
+        <item>Török</item>    <!-- tr -->
+        <item>Ukrán</item>  <!-- uk -->
+        <item>Üzbég</item>  <!-- uz -->
+        <item>Vietnámi</item>  <!-- vi -->
+        <item>Perzsa</item>  <!-- fa -->
+        <item>Egyszerűsített kínai</item>  <!-- zh-CN -->
+        <item>Hagyományos kínai (Tajvan)</item>  <!-- zh-tw -->
+    </string-array>
+    <string-array name="langs">
+        <item>device</item>  <!-- No language override -->
+        <item>ar</item>      <!-- Arabic -->
+        <item>en</item>      <!-- English -->
+        <item>es</item>      <!-- Spanish -->
+        <item>de</item>      <!-- German -->
+        <item>fr</item>      <!-- French -->
+        <item>hu</item>      <!-- Magyar -->
+        <item>in</item>      <!-- Indonesian (for some reason) -->
+        <item>ja</item>      <!-- Japanese -->
+        <item>it</item>      <!-- Italian -->
+        <item>ko</item>      <!-- Korean -->
+        <item>pl</item>      <!-- Polish -->
+        <item>sk</item>      <!-- Slovak -->
+        <item>pt-BR</item>   <!-- Portuguese (Brazil) -->
+        <item>pt-PT</item>   <!-- Portuguese (Portugal) -->
+        <item>ru</item>      <!-- Russian -->
+        <item>tr</item>      <!-- Turkish -->
+        <item>uk</item>      <!-- Ukrainian -->
+        <item>uz</item>      <!-- Uzbek -->
+        <item>vi</item>      <!-- Vietnamese -->
+        <item>fa</item>      <!-- Persian -->
+        <item>zh-rCN</item>   <!-- Chinese (Simplified) -->
+        <item>zh-TW</item>   <!-- Chinese (Taiwan, Traditional) -->
+    </string-array>
+</resources>
