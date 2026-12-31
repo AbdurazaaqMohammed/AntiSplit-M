@@ -5,7 +5,6 @@ import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Build;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
@@ -22,7 +21,6 @@ import androidx.appcompat.app.AlertDialog;
 
 import com.abdurazaaqmohammed.AntiSplit.R;
 import com.abdurazaaqmohammed.utils.ExternalLinks;
-import com.abdurazaaqmohammed.utils.FileUtils;
 import com.abdurazaaqmohammed.utils.UpdateUtil;
 import com.abdurazaaqmohammed.utils.UiFeedback;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -32,7 +30,9 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.io.BufferedReader;
-import java.io.FileReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 
@@ -130,14 +130,14 @@ public final class SettingsSheet {
 
     private void showLibraryDialog(AboutLibrary lib) {
         StringBuilder message = new StringBuilder(lib.licenseName).append('\n');
-        try (FileReader fr = new FileReader(FileUtils.copyFileFromAssetsAndGetFile(lib.licenseFile, activity));
-                BufferedReader br = new BufferedReader(fr)) {
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(
+                activity.getAssets().open(lib.licenseFile), StandardCharsets.UTF_8))) {
             String line;
             while((line = br.readLine()) != null) {
                 message.append('\n').append(line);
             }
-            //license.replaceFirst("[<\\[](?:yyyy|year)[]>]\\s+[\\[<]name of (?:author|copyright owner)[>\\]]", copyright[which])).
-        } catch (Exception ignored) {
+        } catch (IOException unavailable) {
+            message.append('\n').append(lib.url);
         }
         UiFeedback.track(new MaterialAlertDialogBuilder(activity)
                 .setTitle(lib.name)
@@ -294,18 +294,23 @@ public final class SettingsSheet {
                 resources.getString(R.string.same),
                 resources.getString(R.string.pick_folder)
         };
-        saveModeView.setText(saveModes[Math.min(settings.saveMode, saveModes.length - 1)], false);
+        Runnable refresh = () -> saveModeView.setText(saveModes[settings.saveMode], false);
+        refresh.run();
         saveModeView.setAdapter(new ArrayAdapter<>(activity, R.layout.dropdownitem, saveModes));
         saveModeView.setOnItemClickListener((parent, view, position, id) -> {
+            // The dropdown displays the tapped row even when permission or input is pending.
+            refresh.run();
             if (position == AppSettings.SAVE_TO_FOLDER) {
-                showOutputFolderDialog(() -> saveModeView.setText(
-                        saveModes[Math.min(settings.saveMode, saveModes.length - 1)], false));
-                return;
+                showOutputFolderDialog(refresh);
+            } else if (position == AppSettings.SAVE_NEXT_TO_SOURCE) {
+                activity.withStoragePermission(() -> {
+                    settings.saveMode = AppSettings.SAVE_NEXT_TO_SOURCE;
+                    refresh.run();
+                });
+            } else {
+                settings.saveMode = AppSettings.SAVE_ASK;
+                refresh.run();
             }
-            settings.saveMode = position;
-            if (position != AppSettings.SAVE_ASK
-                    && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
-                activity.checkStoragePerm(MainActivity.REQUEST_STORAGE_PERMISSION);
         });
     }
 
@@ -334,19 +339,17 @@ public final class SettingsSheet {
                         return;
                     }
                     inputLayout.setError(null);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                            && !FileUtils.hasStoragePermission(activity)) {
-                        activity.checkStoragePerm(MainActivity.REQUEST_STORAGE_PERMISSION);
-                        return;
-                    }
-                    folderPath = OutputFolder.validateAndCreate(folderPath);
-                    if (folderPath == null) {
-                        inputLayout.setError(resources.getString(R.string.no_filepath));
-                        return;
-                    }
-                    settings.outputFolder = folderPath;
-                    settings.saveMode = AppSettings.SAVE_TO_FOLDER;
-                    dialog.dismiss();
+                    activity.withStoragePermission(() -> {
+                        if (!dialog.isShowing()) return;
+                        String folder = OutputFolder.validateAndCreate(folderPath);
+                        if (folder == null) {
+                            inputLayout.setError(resources.getString(R.string.no_filepath));
+                            return;
+                        }
+                        settings.outputFolder = folder;
+                        settings.saveMode = AppSettings.SAVE_TO_FOLDER;
+                        dialog.dismiss();
+                    });
                 }));
         DialogStyler.show(activity, dialog, false);
     }
@@ -369,8 +372,8 @@ public final class SettingsSheet {
         content.findViewById(R.id.langPicker).setOnClickListener(v -> {
             final String[] languageCodes = resources.getStringArray(R.array.langs);
             String[] languageNames = resources.getStringArray(R.array.langs_display);
-            int selectedIndex = -1;
-            for (int i = 0; i < languageCodes.length; i++) {
+            int selectedIndex = 0;
+            for (int i = 1; i < languageCodes.length; i++) {
                 if (languageCodes[i].equals(settings.language)) {
                     selectedIndex = i;
                     break;
@@ -380,8 +383,10 @@ public final class SettingsSheet {
             AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
                     .setTitle(R.string.lang)
                     .setSingleChoiceItems(languageNames, selectedIndex, (d, which) -> {
-                        settings.language = languageCodes[which];
                         d.dismiss();
+                        String language = which == 0 ? null : languageCodes[which];
+                        if (java.util.Objects.equals(language, settings.language)) return;
+                        settings.language = language;
                         settingsDialog.dismiss();
                         activity.recreateForLanguageChange();
                     })

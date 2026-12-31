@@ -42,25 +42,35 @@ public final class AppSettings {
         SharedPreferences prefs = prefs(context);
         AppSettings settings = new AppSettings();
 
-        settings.language = prefs.getString(KEY_LANGUAGE, null);
+        settings.language = savedLanguage(context);
         settings.loadAppearance(context, prefs);
         settings.checkForUpdates = prefs.getBoolean("checkForUpdates", true);
         settings.signApk = prefs.getBoolean("signApk", true);
         settings.force = prefs.getBoolean("force", false);
         settings.showDialog = prefs.getBoolean("showDialog", false);
-        settings.selectSplitsForDevice = prefs.getBoolean("selectSplitsForDevice", false);
+        settings.selectSplitsForDevice = !settings.showDialog
+                && prefs.getBoolean("selectSplitsForDevice", false);
         settings.logEnabled = prefs.getBoolean("logEnabled", true);
-        settings.saveMode = Math.max(SAVE_ASK,
-                Math.min(SAVE_TO_FOLDER, prefs.getInt("saveMode", SAVE_ASK)));
+        settings.saveMode = prefs.getInt("saveMode", SAVE_ASK);
+        if (settings.saveMode < SAVE_ASK || settings.saveMode > SAVE_TO_FOLDER)
+            settings.saveMode = SAVE_ASK;
         settings.sortMode = prefs.getInt("sortMode", 0);
+        if (settings.sortMode < 0 || settings.sortMode > 2) settings.sortMode = 0;
         settings.compressionLevel = prefs.getInt("compressionLevel", Deflater.DEFAULT_COMPRESSION);
+        if (settings.compressionLevel < Deflater.DEFAULT_COMPRESSION
+                || settings.compressionLevel > Deflater.BEST_COMPRESSION)
+            settings.compressionLevel = Deflater.DEFAULT_COMPRESSION;
         settings.suffix = prefs.getString("suffix", "_antisplit");
         settings.lastVersionChecked = prefs.getString("lastVerChecked", null);
 
         String outputFolder = prefs.getString("outputFolder", null);
-        settings.outputFolder = outputFolder != null
-                ? outputFolder
-                : FileUtils.getAntisplitMFolder().getPath();
+        if (outputFolder == null || !new File(outputFolder).isAbsolute()) {
+            settings.outputFolder = FileUtils.getAntisplitMFolder().getPath();
+            if (settings.saveMode == SAVE_TO_FOLDER) settings.saveMode = SAVE_ASK;
+            return settings;
+        }
+        settings.outputFolder = outputFolder;
+        if (settings.saveMode != SAVE_TO_FOLDER) return settings;
         try {
             File destination = new File(settings.outputFolder);
             if (destination.exists() && !destination.isDirectory())
@@ -122,7 +132,14 @@ public final class AppSettings {
     }
 
     public static String savedLanguage(Context context) {
-        return prefs(context).getString(KEY_LANGUAGE, null);
+        String language = prefs(context).getString(KEY_LANGUAGE, null);
+        if (language == null) return null;
+        // Only explicit picker choices are valid overrides. Index zero follows the device.
+        String[] choices = context.getResources().getStringArray(R.array.langs);
+        for (int i = 1; i < choices.length; i++) {
+            if (choices[i].equals(language)) return language;
+        }
+        return null;
     }
 
     public static int systemTheme(Context context) {

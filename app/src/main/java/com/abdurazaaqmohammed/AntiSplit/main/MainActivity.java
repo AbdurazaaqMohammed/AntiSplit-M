@@ -66,6 +66,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
     private UpdateState updateState;
     private UpdateState.StatusReader updateStatusReader;
     private boolean updateForeground;
+    private Runnable onStorageGranted;
 
     private Handler handler;
     private Resources rss;
@@ -424,6 +425,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
                         ? R.string.merge_cancelled : R.string.expressive_finished;
             }
             renderStatus();
+            applySystemThemeIfIdle();
         }
     };
 
@@ -549,13 +551,23 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
                 enqueueUpdate(request);
             return;
         }
-        if (requestCode == REQUEST_STORAGE_PERMISSION && !granted)
-            settings.saveMode = AppSettings.SAVE_ASK;
+        if (requestCode == REQUEST_STORAGE_PERMISSION) {
+            Runnable action = onStorageGranted;
+            onStorageGranted = null;
+            if (granted && action != null && !isFinishing() && !isDestroyed()) action.run();
+        }
     }
 
-    public void checkStoragePerm(int requestCode) {
-        if (FileUtils.hasStoragePermission(this))
+    void withStoragePermission(Runnable action) {
+        onStorageGranted = action;
+        checkStoragePerm(REQUEST_STORAGE_PERMISSION);
+    }
+
+    private void checkStoragePerm(int requestCode) {
+        if (FileUtils.hasStoragePermission(this)) {
+            handlePermissionResult(requestCode, true);
             return;
+        }
 
         UiFeedback.show(this, rss.getString(R.string.grant_storage));
         if (LegacyUtils.supportsWriteExternalStorage) {
@@ -647,6 +659,7 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
     @Override
     protected void onDestroy() {
         destroyed = true;
+        onStorageGranted = null;
         if (updateState != null) updateState.detach(this);
         if (retained != null) retained.detach(this);
         if (isChangingConfigurations()) {
@@ -670,7 +683,12 @@ public class MainActivity extends AppCompatActivity implements UpdateState.Liste
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         updateIllustration();
-        if (!settings.systemTheme)
+        applySystemThemeIfIdle();
+    }
+
+    private void applySystemThemeIfIdle() {
+        // Recreation cancels the worker. Apply the latest system mode after the batch.
+        if (!settings.systemTheme || merging)
             return;
         int systemTheme = AppSettings.systemTheme(this);
         if (settings.theme == systemTheme)

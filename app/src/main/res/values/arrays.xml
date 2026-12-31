@@ -1,6 +1,7 @@
 <resources>
     <!--You don't need to translate anything here-->
     <string-array name="langs_display">
+        <item>@string/lang_for_device</item>
         <item>العربية</item>  <!-- ar -->
         <item>English</item>   <!-- en -->
         <item>Español</item>   <!-- es -->
@@ -13,7 +14,8 @@
         <item>한국어</item>  <!-- ko -->
         <item>Polski</item>  <!-- pl -->
         <item>Slovenčina</item>  <!-- sk -->
-        <item>Português</item> <!-- pt -->
+        <item>Português (Brasil)</item> <!-- pt-BR -->
+        <item>Português (Portugal)</item> <!-- pt-PT -->
         <item>Русский</item>  <!-- ru -->
         <item>Türkçe</item>    <!-- tr -->
         <item>Українська</item>  <!-- uk -->
@@ -24,6 +26,7 @@
         <item>繁體中文(台灣)</item>  <!-- zh-tw -->
     </string-array>
     <string-array name="langs">
+        <item>device</item>  <!-- No language override -->
         <item>ar</item>      <!-- Arabic -->
         <item>en</item>      <!-- English -->
         <item>es</item>      <!-- Spanish -->
@@ -37,6 +40,7 @@
         <item>pl</item>      <!-- Polish -->
         <item>sk</item>      <!-- Slovak -->
         <item>pt-BR</item>   <!-- Portuguese (Brazil) -->
+        <item>pt-PT</item>   <!-- Portuguese (Portugal) -->
         <item>ru</item>      <!-- Russian -->
         <item>tr</item>      <!-- Turkish -->
         <item>uk</item>      <!-- Ukrainian -->

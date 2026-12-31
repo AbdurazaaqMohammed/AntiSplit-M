@@ -10,6 +10,13 @@ android {
         lintConfig = rootProject.file("lint.xml")
     }
 
+    // The in-app language picker must work offline, even after a bundle install.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     defaultConfig {
         applicationId = "com.abdurazaaqmohammed.AntiSplit"
         minSdk = 19

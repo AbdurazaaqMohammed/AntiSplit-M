@@ -21,15 +21,6 @@ public class FileUtils {
 
     private static final int COPY_BUFFER_SIZE = 64 * 1024;
 
-    public static File copyFileFromAssetsAndGetFile(String fileName, Context context) throws IOException {
-        File destinationFile = new File(context.getFilesDir(), fileName);
-        if (!destinationFile.exists())
-            try (InputStream is = context.getAssets().open(fileName)) {
-                copyFile(is, destinationFile);
-            }
-        return destinationFile;
-    }
-
     public static File getUnusedFile(File file) {
         return FileNames.getUnusedFile(file);
     }
