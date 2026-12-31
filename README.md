@@ -24,6 +24,13 @@ Select several archives to merge each one into a separate APK. The status shows 
 
 To choose splits yourself, enable **Let me choose which splits to include** in Settings and open one archive. For 10 or more splits, you can search by file name. The count includes selected files hidden by the search. Clear the search to see the presets again.
 
+### Settings
+
+- **Automatically select splits for this device** uses the device language, screen density, and CPU architecture. Changing the app language does not change which splits it selects. Manual and automatic selection are mutually exclusive.
+- **File save method:** Use **Ask each time** to choose a destination without granting broad storage access. For automatic saves, select the source folder or enter an absolute folder path. If the source has no writable folder, AntiSplit M uses the configured output folder.
+- **Select compression level:** **Default** reuses compressed data when possible. Levels **0** through **9** recompress deflated entries. Level **0** applies no compression. Level **9** favors smaller files and can take longer. Native libraries stay uncompressed.
+- **Language:** Select **Device language** to follow Android again.
+
 Note: An APK must be signed in order to install it (unless you use tool like [Core Patch](https://github.com/LSPosed/CorePatch)). If you are planning to further modify the APK, you only need to sign it after the modifications (Apps like ReVanced Manager will sign it for you). Some apps verify the signature of the APK or take other measures to check if the app was modified, which may cause it to crash on startup.
 
 ## Screenshots
@@ -44,9 +51,9 @@ Note: An APK must be signed in order to install it (unless you use tool like [Co
 
 ## Permissions
 
-- Storage permissions - to be able to save files to the same directory as a split APK (this is an option in the app, the storage permission will only be requested upon selecting it)
+- Storage permissions - to save APKs automatically in the source folder or a folder you specify. On Android 9 and earlier, the app can also request storage access to download an update.
 - QUERY_ALL_PACKAGES - to list apps installed on the device (see "Selecting from installed apps" in screenshots above)
 - REQUEST_INSTALL_PACKAGES - to show an install button allowing prompt to install an app after merging it
-- Internet permission - to check update for the app (can be disabled in settings)
+- Internet permission - to check for updates. Turn off automatic checks in Settings to check manually instead.
 
 Feel free to request a build of the app with any of these permissions removed.

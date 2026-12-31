@@ -214,12 +214,16 @@ public final class MergeBatchTest extends Instrumentation {
     }
 
     private void recreateActivity() throws Exception {
+        recreateActivity(activity::recreate);
+    }
+
+    private void recreateActivity(Checked trigger) throws Exception {
         Activity old = activity;
         replacing = old;
         CountDownLatch signal = new CountDownLatch(1);
         resumed = signal;
         try {
-            mainChecked(old::recreate);
+            mainChecked(trigger);
             if (!signal.await(20, TimeUnit.SECONDS)) throw new AssertionError("Recreation timed out");
             waitForIdleSync();
             if (activity == old || !old.isDestroyed()) throw new AssertionError("Activity not replaced");
@@ -389,6 +393,58 @@ public final class MergeBatchTest extends Instrumentation {
         return android.os.Build.VERSION.SDK_INT >= 24 ? config.getLocales().get(0) : config.locale;
     }
 
+    private void appearanceSettings() throws Exception {
+        // The runner restores the preference files. Do not start a check at each recreation.
+        mainChecked(() -> set(field(activity, "settings"), "checkForUpdates", false));
+        for (String theme : new String[]{"light", "dark", "black", "system"}) {
+            android.app.Dialog sheet = UiFeedbackTest.openSettings(activity);
+            int button = activity.getResources().getIdentifier(theme + "ThemeButton", "id", activity.getPackageName());
+            android.view.View view = sheet.findViewById(button);
+            if (((android.widget.Checkable) view).isChecked()) mainChecked(sheet::dismiss);
+            else recreateActivity(view::performClick);
+            mainChecked(() -> {
+                boolean system = theme.equals("system");
+                if (system != (Boolean) field(field(activity, "settings"), "systemTheme"))
+                    throw new AssertionError("Theme mode did not persist: " + theme);
+                boolean night = (activity.getResources().getConfiguration().uiMode
+                        & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                        == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+                String resolved = system ? (night ? "dark" : "light") : theme;
+                String name = resolved.equals("black") ? "md_black_surface" : "md_" + resolved + "_background";
+                int color = activity.getResources().getIdentifier(name, "color", activity.getPackageName());
+                android.util.TypedValue value = new android.util.TypedValue();
+                if (!activity.getTheme().resolveAttribute(android.R.attr.colorBackground, value, true)
+                        || value.data != activity.getResources().getColor(color))
+                    throw new AssertionError("Wrong background after selecting " + theme);
+            });
+        }
+        report("PASS light, dark, black and system themes: activity background verified");
+        int array = activity.getResources().getIdentifier("langs", "array", activity.getPackageName());
+        List<String> codes = Arrays.asList(activity.getResources().getStringArray(array));
+        if (!"device".equals(codes.get(0)) || !codes.containsAll(Arrays.asList("pt-BR", "pt-PT")))
+            throw new AssertionError("Missing system or Portuguese language choice");
+        for (int choice = 1; choice <= codes.size(); choice++) {
+            final int index = choice % codes.size(); // Return to the device language last.
+            String code = codes.get(index);
+            if (code.equals(field(field(activity, "settings"), "language"))) continue;
+            android.widget.ListView list = UiFeedbackTest.openLanguages(activity);
+            recreateActivity(() -> {
+                if (codes.size() != list.getCount()) throw new AssertionError("Missing language " + code);
+                list.performItemClick(list.getAdapter().getView(index, null, list), index, list.getItemIdAtPosition(index));
+            });
+            java.util.Locale expected = code.equals("device")
+                    ? primaryLocale(android.content.res.Resources.getSystem().getConfiguration())
+                    : java.util.Locale.forLanguageTag(code.replace("-r", "-"));
+            java.util.Locale actual = primaryLocale(activity.getResources().getConfiguration());
+            if (!expected.equals(actual) || (code.equals("device") && field(field(activity, "settings"), "language") != null))
+                throw new AssertionError("Expected " + expected + " for " + code + ", got " + actual);
+            if (activity.getResources().getConfiguration().getLayoutDirection()
+                    != android.text.TextUtils.getLayoutDirectionFromLocale(expected))
+                throw new AssertionError("Wrong layout direction for " + code);
+            report("PASS language " + code + ": " + actual + " and layout direction verified");
+        }
+    }
+
     private void localeAcquisition() {
         mainChecked(() -> {
             android.content.res.Resources system = android.content.res.Resources.getSystem();
@@ -410,8 +466,10 @@ public final class MergeBatchTest extends Instrumentation {
                         .invoke(null, activity, uiLanguage);
                 java.util.Locale uiLocale = new java.util.Locale(uiLanguage);
                 if (!uiLocale.equals(primaryLocale(overridden.getResources().getConfiguration()))
-                        || !uiLocale.equals(java.util.Locale.getDefault()))
-                    throw new AssertionError("UI locale override was not applied");
+                        || !previousDefault.equals(java.util.Locale.getDefault())
+                        || !activityConfig.equals(current.getConfiguration())
+                        || !targetConfig.equals(target.getConfiguration()))
+                    throw new AssertionError("UI locale override was not scoped to the new context");
                 if (!systemLocale.equals(primaryLocale(system.getConfiguration())))
                     throw new AssertionError("UI override changed the system locale");
                 Class<?> type = Class.forName("com.abdurazaaqmohammed.utils.DeviceSpecsUtil", true, loader);
@@ -428,17 +486,7 @@ public final class MergeBatchTest extends Instrumentation {
                         || (Boolean) invoke(selection, "includes", new Class<?>[]{String.class}, uiSplit))
                     throw new AssertionError("Device language followed the UI override instead of the system");
             } finally {
-                try {
-                    if (specs != null) invoke(specs, "release", new Class<?>[0]);
-                } finally {
-                    try {
-                        // The legacy helper can update shared context resources. Never update system resources.
-                        if (target != system && !targetConfig.equals(target.getConfiguration()))
-                            target.updateConfiguration(targetConfig, target.getDisplayMetrics());
-                        if (current != system && !activityConfig.equals(current.getConfiguration()))
-                            current.updateConfiguration(activityConfig, current.getDisplayMetrics());
-                    } finally { java.util.Locale.setDefault(previousDefault); }
-                }
+                if (specs != null) invoke(specs, "release", new Class<?>[0]);
             }
             if (!systemLocale.equals(primaryLocale(system.getConfiguration())))
                 throw new AssertionError("System locale changed during locale acquisition test");
@@ -1515,12 +1563,123 @@ public final class MergeBatchTest extends Instrumentation {
             mainChecked(() -> {
                 if (!(Boolean) field(field(activity, "retained"), "mergeFailed"))
                     throw new AssertionError("Major mismatch did not retain merge failure");
+                set(field(activity, "settings"), "force", true);
+                invoke(field(activity, "merger"), "mergeArchive", new Class<?>[]{Uri.class, List.class}, Uri.fromFile(archive), null);
             });
+            awaitMerge();
+            fileCount(destination, 1);
+            checkStatus("apk_saved");
+            report("PASS Force off rejects version mismatch; Force on saves the same archive");
         } finally {
             mainChecked(() -> {
                 Object settings = field(activity, "settings");
                 for (int i = 0; i < keys.length; i++) set(settings, keys[i], previous[i]);
             });
+        }
+    }
+
+    private void checkWriterLog(boolean enabled) throws Exception {
+        String text = invoke(field(activity, "logger"), "getText", new Class<?>[0]).toString();
+        if (enabled ? !text.contains("Writing files:") : !text.isEmpty())
+            throw new AssertionError("Unexpected log with logging=" + enabled + ": " + text);
+    }
+
+    private void signingAndLogging(File signed) throws Exception {
+        ClassLoader loader = activity.getClassLoader();
+        Class<?> builder = Class.forName("com.android.apksig.ApkVerifier$Builder", true, loader);
+        Object verifier = invoke(builder.getConstructor(File.class).newInstance(signed), "build", new Class<?>[0]);
+        Object verification = invoke(verifier, "verify", new Class<?>[0]);
+        if (!(Boolean) invoke(verification, "isVerified", new Class<?>[0]))
+            throw new AssertionError("Invalid signature: " + invoke(verification, "getErrors", new Class<?>[0]));
+        checkWriterLog(true);
+        File directory = new File(output.getParentFile(), "unsigned");
+        if (!directory.mkdir()) throw new AssertionError("Cannot create unsigned folder");
+        Object settings = field(activity, "settings");
+        try {
+            mainChecked(() -> {
+                set(settings, "outputFolder", directory.getPath());
+                set(settings, "signApk", false);
+                set(settings, "logEnabled", false);
+                invoke(field(activity, "merger"), "mergeInstalledApp", new Class<?>[]{String.class},
+                        "dev.antisplit.regression.sample");
+            });
+            awaitMerge();
+            checkStatus("apk_saved");
+            checkWriterLog(false);
+            fileCount(directory, 1);
+            File unsigned = directory.listFiles()[0];
+            samePayloads(signed, unsigned);
+            Class<?> archive = Class.forName("com.reandroid.archive.ArchiveFile", true, loader);
+            try (java.io.Closeable apk = (java.io.Closeable) archive.getConstructor(File.class).newInstance(unsigned);
+                 ZipFile zip = new ZipFile(unsigned)) {
+                if (archive.getMethod("getApkSignatureBlock").invoke(apk) != null
+                        || zip.getEntry("META-INF/MANIFEST.MF") != null)
+                    throw new AssertionError("Unsigned APK retained an input signature");
+            }
+            mainChecked(() -> {
+                Object current = invoke(field(activity, "results"), "current", new Class<?>[0]);
+                if (field(current, "installUri") != null) throw new AssertionError("Install offered for unsigned APK");
+            });
+            report("PASS signing and logging on/off: verified signature, unsigned payload and empty log");
+        } finally {
+            set(settings, "outputFolder", output.getPath());
+            set(settings, "signApk", true);
+            set(settings, "logEnabled", true);
+        }
+    }
+
+    private void manualSelection(File expected) throws Exception {
+        File source = new File(android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS), "antisplit-manual-" + java.util.UUID.randomUUID());
+        if (!source.mkdir()) throw new AssertionError("Cannot create manual selection fixture");
+        File archive = new File(source, "Sample.apks");
+        File selected = new File(source, "Sample_selected.apk");
+        Object settings = field(activity, "settings");
+        Object previous = field(settings, "showDialog");
+        Object compression = field(settings, "compressionLevel");
+        try {
+            try (InputStream in = getContext().getAssets().open("Sample.apks");
+                 FileOutputStream out = new FileOutputStream(archive)) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            }
+            set(settings, "showDialog", true);
+            set(settings, "saveMode", 1);
+            set(settings, "suffix", "_selected");
+            for (int level : new int[]{-1, 0, 9}) {
+                boolean include = level != -1;
+                set(settings, "compressionLevel", level);
+                UiFeedbackTest.selectSplits(activity, Uri.fromFile(archive), include);
+                awaitMerge();
+                checkStatus("apk_saved");
+                try (ZipFile zip = new ZipFile(selected)) {
+                    if (zip.getEntry("AndroidManifest.xml") == null
+                            || (zip.getEntry("lib/x86_64/libregression.so") != null) != include)
+                        throw new AssertionError("Manual split choice ignored");
+                    if (include) {
+                        ZipEntry asset = zip.getEntry("assets/compression.bin");
+                        if (asset == null || asset.getMethod() != ZipEntry.DEFLATED
+                                || asset.getSize() != 256 * 1024
+                                || (level == 0 ? asset.getCompressedSize() < asset.getSize()
+                                        : asset.getCompressedSize() >= asset.getSize() / 10))
+                            throw new AssertionError("Unexpected compression at level " + level);
+                        report("PASS signed merge compression level " + level + ": "
+                                + asset.getSize() + " bytes to " + asset.getCompressedSize());
+                    }
+                }
+                if (include) samePayloads(expected, selected);
+                if (!selected.delete()) throw new AssertionError("Cannot remove manual selection output");
+            }
+            report("PASS manual split inclusion and exclusion, custom suffix and save next to source");
+        } finally {
+            set(settings, "showDialog", previous);
+            set(settings, "compressionLevel", compression);
+            set(settings, "saveMode", 2);
+            set(settings, "suffix", "_antisplit");
+            selected.delete();
+            archive.delete();
+            if (!source.delete()) throw new AssertionError("Cannot remove fixture: " + source);
         }
     }
 
@@ -1570,6 +1729,26 @@ public final class MergeBatchTest extends Instrumentation {
         samePayloads(expected, latestOutput());
         if (!new File(output, stem + "_1.apk").isFile()) throw new AssertionError("Missing provider package name");
         report("PASS smoke selected content APKs: split first, signed output and package name verified");
+        manualSelection(expected);
+        // Simulate an out-of-date system theme without changing emulator-wide settings.
+        CountDownLatch release = blockWorker();
+        try {
+            mainChecked(() -> {
+                Object settings = field(activity, "settings");
+                set(settings, "systemTheme", true);
+                set(settings, "checkForUpdates", false);
+                invoke(field(activity, "merger"), "mergeArchive", new Class<?>[]{Uri.class, List.class},
+                        Uri.fromFile(last), null);
+                set(settings, "theme", 0);
+                invoke(activity, "applySystemThemeIfIdle", new Class<?>[0]);
+                if ((Integer) field(settings, "theme") != 0) throw new AssertionError("Recreated during merge");
+            });
+            recreateActivity(release::countDown);
+        } finally { release.countDown(); }
+        awaitSaves();
+        checkOutputs(5);
+        checkStatus("apk_saved");
+        report("PASS system theme recreation deferred until merge completion; saved output retained");
         report("OUTPUT_DIRECTORY=" + output.getPath());
     }
 
@@ -1577,19 +1756,25 @@ public final class MergeBatchTest extends Instrumentation {
         Bundle result = new Bundle();
         Object settings = null;
         Object[] previous = null;
-        String[] keys = {"saveMode", "outputFolder", "signApk", "suffix", "selectSplitsForDevice"};
+        String[] keys = {"saveMode", "outputFolder", "signApk", "suffix", "selectSplitsForDevice", "logEnabled"};
         int code = Activity.RESULT_CANCELED;
         try {
             if (!"All".equals(testMode) && !"ErrorPresentation".equals(testMode) && !"UriSave".equals(testMode)
                     && !"DensitySelection".equals(testMode) && !"MergeSmoke".equals(testMode) && !"VersionValidation".equals(testMode)
                     && !"DocumentPath".equals(testMode) && !"ArchivePicker".equals(testMode) && !"UiFeedback".equals(testMode)
-                    && !"PickerAccessibility".equals(testMode))
+                    && !"PickerAccessibility".equals(testMode) && !"StorageDenied".equals(testMode))
                 throw new IllegalArgumentException("Unknown testMode: " + testMode);
             Intent launch = new Intent().setClassName(getTargetContext().getPackageName(),
                     "com.abdurazaaqmohammed.AntiSplit.main.MainActivity").addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = startActivitySync(launch);
             waitForIdleSync();
+            if ("StorageDenied".equals(testMode)) {
+                UiFeedbackTest.storageDenied(this, activity);
+                result.putString("stream", "PASS denied storage access preserves save selection\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             if ("PickerAccessibility".equals(testMode)) {
                 PickerAccessibilityTest.run(this, activity);
                 SplitPickerSelectionTest.run(this, activity);
@@ -1599,6 +1784,9 @@ public final class MergeBatchTest extends Instrumentation {
             }
             if ("UiFeedback".equals(testMode)) {
                 UiFeedbackTest.run(this, activity);
+                report("PASS About: all seven library dialogs display bundled license text");
+                report("PASS six switches, split mode exclusion, manual update visibility, suffix, all compression levels and save modes");
+                appearanceSettings();
                 result.putString("stream", "PASS UiFeedback checks\n");
                 code = Activity.RESULT_OK;
                 return;
@@ -1648,6 +1836,7 @@ public final class MergeBatchTest extends Instrumentation {
             set(settings, "saveMode", 2);
             set(settings, "outputFolder", output.getPath());
             set(settings, "signApk", true);
+            set(settings, "logEnabled", true);
             set(settings, "selectSplitsForDevice", false);
             set(settings, "suffix", "_antisplit");
             File first = fixture("First.apks", true);
@@ -1661,6 +1850,7 @@ public final class MergeBatchTest extends Instrumentation {
             }
             merge(first, bad, last);
             checkOutputs(2);
+            checkWriterLog(true);
             checkStatus("expressive_finished_errors");
             report("PASS valid-broken-valid: both valid APKs saved; error status retained");
             merge(bad, first);
@@ -1679,6 +1869,7 @@ public final class MergeBatchTest extends Instrumentation {
             File[] apks = standalone(first);
             merge(apks);
             checkOutputs(6);
+            checkWriterLog(true);
             checkStatus("apk_saved");
             samePayloads(archiveOutput, latestOutput());
             report("PASS selected file APKs: signed merge saved");
@@ -1727,6 +1918,7 @@ public final class MergeBatchTest extends Instrumentation {
                     throw new AssertionError("Installed merge exposed source URIs");
             });
             report("PASS installed split app: one valid output; resources/native marker retained; source URIs empty");
+            signingAndLogging(installedOutput);
             automaticFeatureSelection();
             lifecycleSaves(archiveOutput);
             retainedCleanup(archiveOutput);

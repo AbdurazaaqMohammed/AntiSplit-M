@@ -21,6 +21,9 @@ commands leave the original app and its data alone:
 & ./gradlew.bat -PisolatedDebug :app:assembleDebug
 & ./scripts/tests/android/run-merge-regression.ps1 -IsolatedDebug -SkipBuild -TestMode MergeSmoke
 & ./scripts/tests/android/run-merge-regression.ps1 -IsolatedDebug -SkipBuild -TestMode PickerAccessibility
+& ./scripts/tests/android/run-merge-regression.ps1 -IsolatedDebug -SkipBuild -TestMode UiFeedback
+& ./scripts/tests/android/run-merge-regression.ps1 -IsolatedDebug -SkipBuild -TestMode StorageDenied
+& ./scripts/tests/android/run-merge-regression.ps1 -IsolatedDebug -SkipBuild -TestMode VersionValidation
 ```
 
 The debug package ends in `.regression`. Both builds use the same APK output
@@ -29,7 +32,11 @@ to rebuild for the selected mode. The debug app stays installed after the run.
 
 `MergeSmoke` also checks progress across a failed archive and the next valid
 archive. It checks that `base.apk` uses the manifest package name even when
-a provider supplies the base last. `PickerAccessibility` filters a 13-split
+a provider supplies the base last. It uses a temporary folder in Downloads to
+check manual split choices, a custom suffix, and saving beside the archive. It
+compares the same signed APK asset at compression levels 0 and 9. It also
+simulates a pending theme change during a merge without changing device settings.
+`PickerAccessibility` filters a 13-split
 list, checks a match, tests an empty search result, and clears the search.
 It checks the final exclusions as well as the visible count and presets.
 
@@ -75,8 +82,11 @@ checks its resource marker in the output.
 
 The `UiFeedback` mode checks attached Snackbar text in the activity, settings,
 and a tracked Material dialog. It checks the selected theme description and
-long-press help for all four themes without changing the selection. It also
-checks that finished or destroyed owners do not access a window. The merge
+long-press help for all four themes without changing the selection. It then
+checks the switches, suffix, save and compression choices, and About licenses.
+It changes the theme and language through Settings and checks the background,
+locale, and layout direction after activity recreation. It also checks that
+finished or destroyed owners do not access a window. The merge
 runner installs the debug APK. Its signer must match the installed app. Do not
 uninstall an existing app or clear its data to bypass a signer mismatch.
 
@@ -125,6 +135,8 @@ The writer script runs `NativeStoreTest` and `ArchiveWriteTest` on Android with
 It checks native-library conversion, 16 KiB alignment, data-descriptor policies,
 CRC and size errors, malformed and truncated DEFLATE data, cancellation,
 cleanup, unchanged raw copies, and byte/stream writer fallback behavior.
+It compares a deflated asset at Default, 0 and 9, then checks that recompression
+rejects a bad CRC or an incorrect uncompressed size.
 It also converts a 48 MiB payload. Host execution with a 24 MiB heap establishes
 bounded-memory behavior; the Android runner does not impose that heap limit.
 Reports are under `build/writer-regression/<GUID>/`.
@@ -444,6 +456,11 @@ This does not test cancellation while a provider blocks inside a read call.
 API 31 x86_64 `emulator-5554`, including the recovery merge.
 
 ## Storage settings fallback
+
+`StorageDenied` requires Android 11 or later. The runner disables all-files
+access for the test package and restores the previous mode afterward. An
+activity monitor intercepts the permission screen and returns a cancellation.
+Both the dropdown and the saved choice must stay on **Ask each time**.
 
 Storage-settings launch checks inject missing handlers and permission denials.
 They do not open settings screens. A denied primary launch is not retried through
